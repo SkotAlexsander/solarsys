@@ -1,0 +1,2563 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>SolarSys — Mission Control v4</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Space+Mono:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#010608;--bg2:#050d18;--bg3:#091120;
+  --surface:#0a1422;--surface2:#10192e;--surface3:#152038;
+  --border:#162540;--border3:#284870;--border2:#1e3252;
+  --text:#e0eeff;--text2:#7aa0c8;--text3:#3d6085;--text4:#253d58;
+  --accent:#00c8ff;--accent2:#0090cc;--accent3:#005a80;
+  --gold:#f0b429;--gold2:#c88a10;
+  --red:#ff3a3a;--green:#00e676;--orange:#ff7043;
+  --shadow:rgba(0,0,0,.75);
+  --glow-accent:rgba(0,200,255,0.12);
+  --scan-color:rgba(0,200,255,0.028);
+  --t:.3s cubic-bezier(.4,0,.2,1);
+  --corner:2px;
+}
+.light{
+  --bg:#e8eef8;--bg2:#dce5f5;--bg3:#cfdaf0;
+  --surface:#f4f7ff;--surface2:#eaf0ff;--surface3:#dce6ff;
+  --border:#c0cfe8;--border2:#9ab0d8;--border3:#7090c0;
+  --text:#0a1428;--text2:#2a4060;--text3:#5878a0;--text4:#8099bb;
+  --accent:#006bb3;--accent2:#0055a0;--accent3:#003d7a;
+  --gold:#b07800;--gold2:#8a5c00;
+  --shadow:rgba(0,20,60,.12);
+  --glow-accent:rgba(0,107,179,0.08);
+  --scan-color:rgba(0,107,179,0.03);
+}
+
+html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);font-family:'Space Grotesk',sans-serif;color:var(--text);transition:background var(--t),color var(--t)}
+#app{position:relative;width:100vw;height:100vh;overflow:hidden}
+
+/* ── SCAN LINES ────────────────────────────────────── */
+#app::before{
+  content:'';position:fixed;inset:0;pointer-events:none;z-index:1;
+  background:repeating-linear-gradient(0deg,transparent,transparent 2px,var(--scan-color) 2px,var(--scan-color) 3px);
+  animation:scanShift 20s linear infinite;
+}
+@keyframes scanShift{from{background-position:0 0}to{background-position:0 300px}}
+
+/* ── CANVAS ─────────────────────────────────────────── */
+#solar-canvas{display:block;cursor:grab;user-select:none;position:absolute;top:0;left:0}
+#solar-canvas:active{cursor:grabbing}
+#three-canvas{display:none;position:absolute;top:0;left:0;width:100%;height:100%}
+#three-canvas.active{display:block}
+
+/* ── CORNER BRACKETS ────────────────────────────────── */
+.corner-bracket{position:fixed;width:20px;height:20px;pointer-events:none;z-index:200;}
+.corner-bracket::before,.corner-bracket::after{content:'';position:absolute;background:var(--accent);opacity:0.5;}
+.corner-bracket::before{width:100%;height:2px;top:0}
+.corner-bracket::after{width:2px;height:100%;top:0}
+.cb-tl{top:8px;left:8px}
+.cb-tr{top:8px;right:8px;transform:scaleX(-1)}
+.cb-bl{bottom:8px;left:8px;transform:scaleY(-1)}
+.cb-br{bottom:8px;right:8px;transform:scale(-1,-1)}
+
+/* ── HEADER ─────────────────────────────────────────── */
+#header{
+  position:fixed;top:0;left:0;right:0;z-index:100;
+  padding:12px 16px 0;
+  display:flex;align-items:flex-start;justify-content:space-between;
+  pointer-events:none;gap:12px;
+  background:linear-gradient(180deg,var(--bg) 55%,transparent);
+}
+#header-left{display:flex;flex-direction:column;gap:3px;min-width:0;pointer-events:auto}
+#logo{
+  font-size:17px;font-weight:700;letter-spacing:.12em;color:var(--text);
+  display:flex;align-items:baseline;gap:4px;
+}
+#logo .brand{color:var(--accent);letter-spacing:.05em}
+#logo .ver{
+  font-size:9px;font-family:'Space Mono',monospace;
+  color:var(--text3);border:1px solid var(--border2);border-radius:3px;
+  padding:1px 5px;letter-spacing:.12em;vertical-align:top;margin-top:2px;
+}
+#mission-id{
+  font-size:9px;color:var(--text3);font-family:'Space Mono',monospace;
+  letter-spacing:.1em;display:flex;align-items:center;gap:8px;
+}
+#mission-id .dot{
+  width:6px;height:6px;border-radius:50%;background:var(--green);
+  box-shadow:0 0 6px var(--green);
+  animation:pulse-dot 2s ease-in-out infinite;
+}
+@keyframes pulse-dot{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.5;transform:scale(.8)}}
+#header-right{
+  display:flex;align-items:center;gap:8px;
+  pointer-events:auto;flex-wrap:wrap;justify-content:flex-end;
+}
+
+/* ── VIEW SWITCH ─────────────────────────────────────── */
+#view-switch{
+  display:flex;align-items:center;gap:1px;
+  background:var(--surface);border:1px solid var(--border);
+  border-radius:var(--corner);padding:2px;
+  box-shadow:0 2px 12px var(--shadow);
+}
+.view-btn{
+  background:transparent;border:none;border-radius:1px;
+  padding:5px 11px;color:var(--text3);font-size:11px;
+  cursor:pointer;font-family:'Space Grotesk',sans-serif;font-weight:600;
+  transition:all .2s;display:flex;align-items:center;gap:5px;
+  white-space:nowrap;letter-spacing:.06em;text-transform:uppercase;
+}
+.view-btn.active{background:var(--surface3);color:var(--accent);border:1px solid var(--border2);}
+.view-btn:not(.active):hover{color:var(--text2);background:var(--surface2)}
+.view-btn.v3d.active{background:#1a1040;color:#b09fff;border-color:#6040c0}
+.view-btn.vir.active{
+  background:#1a0808;color:#ff8855;border-color:#802020;
+  text-shadow:0 0 8px rgba(255,100,50,.6);
+}
+.view-btn.vvx.active{
+  background:#0a0a1f;color:#a0c0ff;border-color:#3050a0;
+  text-shadow:0 0 8px rgba(100,150,255,.7);
+}
+.view-btn.vcmp.active{background:#0a1808;color:#88ff66;border-color:#406030;text-shadow:0 0 8px rgba(100,255,60,.5)}
+.view-btn.vtl.active{background:#180f00;color:#ffcc44;border-color:#806020;text-shadow:0 0 8px rgba(255,200,40,.5)}
+
+/* ── SPEED / PAUSE ─────────────────────────────────── */
+#speed-ctrl{
+  display:flex;align-items:center;gap:7px;
+  background:var(--surface);border:1px solid var(--border);
+  border-radius:var(--corner);padding:5px 10px;
+  box-shadow:0 2px 12px var(--shadow);
+}
+#speed-ctrl label{font-size:9px;color:var(--text3);white-space:nowrap;letter-spacing:.1em;text-transform:uppercase;font-family:'Space Mono',monospace}
+#speed-slider{width:64px;accent-color:var(--accent)}
+#speed-val{font-size:11px;color:var(--accent);font-family:'Space Mono',monospace;min-width:30px;letter-spacing:.02em}
+#pause-btn{
+  background:var(--surface);border:1px solid var(--border);
+  border-radius:var(--corner);padding:5px 11px;color:var(--text2);
+  font-size:11px;cursor:pointer;font-family:'Space Mono',monospace;
+  transition:all .2s;box-shadow:0 2px 12px var(--shadow);
+  letter-spacing:.06em;text-transform:uppercase;
+}
+#pause-btn:hover{border-color:var(--accent);color:var(--accent)}
+#pause-btn.paused{color:var(--green);border-color:var(--green);box-shadow:0 0 8px rgba(0,230,118,.2)}
+
+/* ── TELEMETRY BAR (bottom) ──────────────────────────── */
+#telem-bar{
+  position:fixed;bottom:0;left:0;right:0;z-index:100;
+  background:var(--surface);border-top:1px solid var(--border);
+  padding:6px 16px;display:flex;align-items:center;gap:0;
+  box-shadow:0 -4px 20px var(--shadow);
+}
+.telem-cell{
+  display:flex;flex-direction:column;gap:1px;
+  padding:0 14px;border-right:1px solid var(--border);
+  min-width:0;
+}
+.telem-cell:last-child{border-right:none}
+.telem-cell:first-child{padding-left:0}
+.telem-label{font-size:8px;color:var(--text3);font-family:'Space Mono',monospace;letter-spacing:.12em;text-transform:uppercase;white-space:nowrap}
+.telem-val{font-size:12px;color:var(--text);font-family:'Space Mono',monospace;letter-spacing:.02em;white-space:nowrap}
+.telem-val.green{color:var(--green)}
+.telem-val.accent{color:var(--accent)}
+.telem-val.gold{color:var(--gold)}
+.telem-val.red{color:var(--red)}
+#telem-bar .spacer{flex:1}
+#telem-bar .telem-right{display:flex;align-items:center;gap:12px}
+
+/* ── ZOOM LABEL ──────────────────────────────────────── */
+#zoom-label{
+  position:fixed;bottom:50px;left:14px;
+  font-size:9px;color:var(--text3);font-family:'Space Mono',monospace;
+  background:var(--surface);border:1px solid var(--border);
+  border-radius:var(--corner);padding:4px 9px;z-index:50;
+  box-shadow:0 2px 12px var(--shadow);letter-spacing:.1em;text-transform:uppercase;
+}
+
+/* ── BACK BTN ────────────────────────────────────────── */
+#back-btn{
+  position:fixed;top:72px;left:14px;z-index:100;
+  background:var(--surface);border:1px solid var(--border);
+  border-radius:var(--corner);padding:5px 12px;
+  font-size:10px;color:var(--text2);cursor:pointer;
+  font-family:'Space Mono',monospace;display:none;align-items:center;gap:6px;
+  transition:all .2s;box-shadow:0 2px 12px var(--shadow);
+  letter-spacing:.08em;text-transform:uppercase;
+}
+#back-btn:hover{border-color:var(--accent);color:var(--accent)}
+#back-btn.show{display:flex}
+
+/* ── THEME BTN ────────────────────────────────────────── */
+#theme-btn{
+  position:fixed;bottom:44px;right:14px;
+  width:34px;height:34px;border-radius:var(--corner);
+  background:var(--surface);border:1px solid var(--border);
+  cursor:pointer;display:flex;align-items:center;justify-content:center;
+  font-size:14px;z-index:300;transition:all .2s;
+  box-shadow:0 2px 12px var(--shadow);
+}
+#theme-btn:hover{border-color:var(--accent)}
+
+/* ── HINT 3D ─────────────────────────────────────────── */
+#hint-3d{
+  position:fixed;bottom:50px;right:14px;
+  font-size:9px;color:var(--text3);font-family:'Space Mono',monospace;
+  background:var(--surface);border:1px solid var(--border);
+  border-radius:var(--corner);padding:4px 10px;z-index:50;
+  display:none;box-shadow:0 2px 12px var(--shadow);letter-spacing:.06em;
+}
+#hint-3d.show{display:block}
+
+/* ── TOOLTIP ─────────────────────────────────────────── */
+#tooltip{
+  position:fixed;pointer-events:none;
+  background:var(--surface2);border:1px solid var(--border2);
+  border-radius:var(--corner);padding:8px 12px;
+  font-size:11px;color:var(--text);z-index:500;
+  opacity:0;transition:opacity .15s;white-space:nowrap;
+  box-shadow:0 4px 20px var(--shadow);
+}
+#tooltip .tt-name{color:var(--accent);font-size:10px;font-family:'Space Mono',monospace;letter-spacing:.1em;text-transform:uppercase;display:block;margin-bottom:3px}
+#tooltip .tt-row{display:flex;gap:10px;align-items:center}
+#tooltip .tt-val{font-family:'Space Mono',monospace;color:var(--text2);font-size:10px}
+
+/* ── IR LEGEND & TEMP OVERLAY ───────────────────────── */
+#ir-overlay{
+  position:fixed;top:64px;right:14px;z-index:60;
+  width:220px;
+  background:rgba(15,5,0,0.88);
+  border:1px solid rgba(200,80,20,0.4);
+  border-radius:var(--corner);
+  padding:12px 14px;
+  display:none;
+  box-shadow:0 4px 20px rgba(0,0,0,0.7),0 0 30px rgba(200,80,0,0.12);
+  backdrop-filter:blur(8px);
+}
+#ir-overlay.show{display:block}
+#ir-overlay-title{
+  font-size:8px;font-family:'Space Mono',monospace;letter-spacing:.16em;
+  text-transform:uppercase;color:#ff7755;margin-bottom:10px;
+  display:flex;align-items:center;gap:6px;
+}
+#ir-overlay-title::before{
+  content:'';width:6px;height:6px;border-radius:50%;
+  background:#ff4422;box-shadow:0 0 6px #ff4422;display:inline-block;
+}
+#ir-spectrum-bar{
+  width:100%;height:10px;border-radius:2px;margin-bottom:5px;
+  background:linear-gradient(to right,
+    #000020,#000060,#0000ff,
+    #4400aa,#880000,#bb1100,
+    #dd3300,#ff6600,#ffaa00,
+    #ffdd88,#ffffff
+  );
+  border:1px solid rgba(255,255,255,0.1);
+}
+#ir-spectrum-labels{display:flex;justify-content:space-between;margin-bottom:12px;}
+#ir-spectrum-labels span{font-size:8px;color:#886655;font-family:'Space Mono',monospace}
+
+/* Planet temp list */
+#ir-planet-list{display:flex;flex-direction:column;gap:5px}
+.ir-planet-row{display:flex;align-items:center;gap:7px}
+.ir-planet-row .ipr-name{font-size:9px;font-family:'Space Mono',monospace;color:#cc9977;min-width:52px;letter-spacing:.04em}
+.ir-planet-row .ipr-bar-wrap{flex:1;height:5px;background:rgba(255,255,255,0.06);border-radius:2px;overflow:hidden}
+.ir-planet-row .ipr-bar{height:100%;border-radius:2px;transition:width 1s ease}
+.ir-planet-row .ipr-temp{font-size:8px;font-family:'Space Mono',monospace;min-width:38px;text-align:right}
+
+/* ── SIDE PANEL ──────────────────────────────────────── */
+#panel{
+  position:fixed;right:0;top:0;bottom:0;width:320px;max-width:93vw;
+  background:var(--surface);border-left:1px solid var(--border);
+  transform:translateX(100%);transition:transform .4s cubic-bezier(.4,0,.2,1);
+  z-index:200;display:flex;flex-direction:column;overflow:hidden;
+  box-shadow:-8px 0 40px var(--shadow);
+}
+#panel.open{transform:translateX(0)}
+#panel-header{
+  padding:16px 16px 12px;
+  border-bottom:1px solid var(--border);
+  background:var(--surface2);flex-shrink:0;
+  display:flex;align-items:flex-start;gap:12px;
+}
+#panel-close{
+  width:26px;height:26px;background:var(--surface3);border:1px solid var(--border2);
+  border-radius:var(--corner);cursor:pointer;display:flex;align-items:center;justify-content:center;
+  color:var(--text3);font-size:13px;transition:all .2s;flex-shrink:0;margin-left:auto;
+}
+#panel-close:hover{border-color:var(--accent);color:var(--accent)}
+#panel-scroll{overflow-y:auto;flex:1;padding:16px 16px 40px}
+#panel-scroll::-webkit-scrollbar{width:3px}
+#panel-scroll::-webkit-scrollbar-thumb{background:var(--border2);border-radius:2px}
+
+/* Planet identity in panel header */
+#p-identity{display:flex;align-items:center;gap:10px;min-width:0;flex:1}
+#p-sphere-icon{
+  width:40px;height:40px;border-radius:50%;flex-shrink:0;
+  box-shadow:0 0 16px var(--accent);
+  background:var(--border);
+}
+#p-name-wrap{min-width:0}
+#p-name{font-size:22px;font-weight:700;line-height:1;letter-spacing:-.02em;color:var(--text)}
+#p-type{font-size:9px;color:var(--text3);letter-spacing:.1em;text-transform:uppercase;font-family:'Space Mono',monospace;margin-top:3px}
+
+/* Panel sections */
+#p-desc{
+  font-size:12px;color:var(--text2);line-height:1.75;
+  padding:12px 0;border-bottom:1px solid var(--border);
+  margin-bottom:12px;
+}
+.p-section{margin-bottom:16px}
+.p-section-label{
+  font-size:8px;letter-spacing:.18em;text-transform:uppercase;
+  color:var(--text4);margin-bottom:8px;font-family:'Space Mono',monospace;
+  display:flex;align-items:center;gap:6px;
+}
+.p-section-label::after{content:'';flex:1;height:1px;background:var(--border)}
+
+/* Stat grid */
+.p-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.p-stat{
+  background:var(--bg2);border:1px solid var(--border);border-radius:var(--corner);
+  padding:9px 11px;position:relative;overflow:hidden;
+}
+.p-stat::before{
+  content:'';position:absolute;top:0;left:0;right:0;height:1px;
+  background:linear-gradient(90deg,var(--accent),transparent);
+  opacity:.3;
+}
+.p-stat-label{font-size:8px;color:var(--text3);margin-bottom:5px;letter-spacing:.08em;text-transform:uppercase;font-family:'Space Mono',monospace}
+.p-stat-val{font-size:13px;font-weight:600;color:var(--text);font-family:'Space Mono',monospace;letter-spacing:-.02em;line-height:1}
+.p-stat-unit{font-size:9px;color:var(--text3);font-weight:400;margin-left:2px}
+
+/* Orbit bar */
+#p-orbit-wrap{background:var(--bg2);border:1px solid var(--border);border-radius:var(--corner);padding:10px 12px}
+#p-orbit-meta{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+#p-period-text{font-size:10px;color:var(--accent);font-family:'Space Mono',monospace}
+#p-orbit-bar{height:4px;background:var(--border);border-radius:2px;overflow:hidden;margin-top:4px}
+#p-orbit-fill{height:100%;border-radius:2px;transition:width 1.2s cubic-bezier(.4,0,.2,1)}
+#p-orbit-ends{display:flex;justify-content:space-between;margin-top:5px}
+#p-orbit-ends span{font-size:8px;color:var(--text4);font-family:'Space Mono',monospace}
+
+/* Moons */
+.p-moon-list{display:flex;flex-direction:column;gap:5px}
+.p-moon-item{
+  display:flex;align-items:center;gap:9px;
+  background:var(--bg2);border:1px solid var(--border);
+  border-radius:var(--corner);padding:7px 10px;
+}
+.p-moon-dot{width:9px;height:9px;border-radius:50%;flex-shrink:0}
+.p-moon-name{font-size:11px;color:var(--text);font-weight:500}
+.p-moon-note{font-size:9px;color:var(--text3);margin-left:auto;font-family:'Space Mono',monospace}
+
+/* Facts */
+.p-fact{
+  display:flex;align-items:flex-start;gap:8px;
+  padding:7px 0;border-bottom:1px solid var(--border);
+}
+.p-fact:last-child{border-bottom:none}
+.p-fact-num{
+  font-size:8px;color:var(--text4);font-family:'Space Mono',monospace;
+  flex-shrink:0;padding-top:3px;min-width:16px;
+}
+.p-fact-text{font-size:11px;color:var(--text2);line-height:1.6}
+
+/* Thermal gauge in panel */
+#p-thermal{background:var(--bg2);border:1px solid var(--border);border-radius:var(--corner);padding:10px 12px;margin-bottom:16px}
+#p-thermal-label{font-size:8px;color:var(--text3);letter-spacing:.1em;text-transform:uppercase;font-family:'Space Mono',monospace;margin-bottom:8px}
+#p-thermal-gauge-wrap{position:relative;height:20px}
+#p-thermal-track{
+  position:absolute;top:50%;left:0;right:0;transform:translateY(-50%);
+  height:6px;border-radius:3px;
+  background:linear-gradient(to right,#000020,#0000ff,#aa0000,#ff6600,#ffee00,#ffffff);
+}
+#p-thermal-marker{
+  position:absolute;top:0;bottom:0;width:3px;
+  background:#fff;border-radius:2px;
+  box-shadow:0 0 6px rgba(255,255,255,.7);
+  transform:translateX(-50%);
+  transition:left 1s ease;
+}
+#p-thermal-temps{display:flex;justify-content:space-between;margin-top:6px}
+#p-thermal-temps span{font-size:8px;color:var(--text4);font-family:'Space Mono',monospace}
+#p-thermal-reading{display:flex;align-items:baseline;gap:5px;margin-top:8px}
+#p-thermal-k{font-size:20px;font-weight:700;font-family:'Space Mono',monospace;color:var(--text)}
+#p-thermal-c{font-size:11px;color:var(--text3);font-family:'Space Mono',monospace}
+#p-thermal-note{font-size:10px;color:var(--text2);margin-top:4px;font-style:italic}
+
+/* ── ATMOSPHERIC COMPOSITION ────────────────────────── */
+#p-atmo{background:var(--bg2);border:1px solid var(--border);border-radius:var(--corner);padding:10px 12px;margin-bottom:16px}
+#p-atmo-label{font-size:8px;color:var(--text3);letter-spacing:.1em;text-transform:uppercase;font-family:'Space Mono',monospace;margin-bottom:8px;display:flex;align-items:center;gap:6px}
+#p-atmo-label::before{content:'⚗';font-style:normal}
+.atmo-el{display:flex;align-items:center;gap:7px;margin-bottom:6px}
+.atmo-el:last-child{margin-bottom:0}
+.atmo-symbol{
+  font-size:9px;font-family:'Space Mono',monospace;color:var(--text3);
+  min-width:38px;letter-spacing:.04em;text-align:right;flex-shrink:0;
+}
+.atmo-name{font-size:9px;color:var(--text3);min-width:72px;flex-shrink:0;font-family:'Space Mono',monospace;letter-spacing:.02em}
+.atmo-bar-wrap{flex:1;height:6px;background:rgba(255,255,255,0.06);border-radius:3px;overflow:hidden}
+.atmo-bar{height:100%;border-radius:3px;transition:width 1s cubic-bezier(.4,0,.2,1)}
+.atmo-pct{font-size:9px;font-family:'Space Mono',monospace;min-width:38px;text-align:right;flex-shrink:0}
+.atmo-none{font-size:10px;color:var(--text4);font-style:italic;font-family:'Space Mono',monospace}
+
+/* ── HABITABILITY INDEX ─────────────────────────────── */
+#p-habit{background:var(--bg2);border:1px solid var(--border);border-radius:var(--corner);padding:10px 12px;margin-bottom:16px}
+#p-habit-label{font-size:8px;color:var(--text3);letter-spacing:.1em;text-transform:uppercase;font-family:'Space Mono',monospace;margin-bottom:8px;display:flex;align-items:center;gap:6px}
+#p-habit-label::before{content:'🧬';font-style:normal}
+#p-habit-score-row{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+#p-habit-score{font-size:28px;font-weight:700;font-family:'Space Mono',monospace;line-height:1;min-width:52px}
+#p-habit-verdict{display:flex;flex-direction:column;gap:2px}
+#p-habit-verdict-main{font-size:11px;font-weight:600;letter-spacing:.04em}
+#p-habit-verdict-sub{font-size:9px;color:var(--text3);font-family:'Space Mono',monospace;letter-spacing:.04em}
+#p-habit-gauge{height:8px;background:var(--border);border-radius:4px;overflow:hidden;margin-bottom:8px}
+#p-habit-gauge-fill{height:100%;border-radius:4px;transition:width 1.2s cubic-bezier(.4,0,.2,1)}
+.habit-factors{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+.habit-factor{display:flex;align-items:center;gap:5px;font-size:9px;color:var(--text3);font-family:'Space Mono',monospace}
+.habit-factor .hf-dot{width:6px;height:6px;border-radius:50%;flex-shrink:0}
+.habit-factor .hf-label{flex:1;letter-spacing:.03em}
+.habit-factor .hf-val{color:var(--text2)}
+
+/* ── MINI MAP ─────────────────────────────────────────── */
+#minimap{
+  position:fixed;bottom:44px;left:14px;z-index:50;
+  width:100px;height:100px;
+  background:var(--surface);border:1px solid var(--border);
+  border-radius:var(--corner);box-shadow:0 2px 12px var(--shadow);
+  overflow:hidden;
+  display:none;
+}
+#minimap.show{display:block}
+#minimap canvas{display:block}
+#minimap-label{
+  position:absolute;bottom:4px;left:0;right:0;
+  text-align:center;font-size:7px;font-family:'Space Mono',monospace;
+  color:var(--text4);letter-spacing:.08em;text-transform:uppercase;
+}
+
+/* ── SOLAR WIND CANVAS (overlay) ────────────────────── */
+#wind-canvas{
+  position:fixed;inset:0;pointer-events:none;z-index:2;
+  opacity:0;transition:opacity .5s;
+}
+#wind-canvas.show{opacity:1}
+
+/* ── RESPONSIVE ────────────────────────────────────── */
+@media(max-width:860px){
+  #header{padding:8px 12px 0;gap:8px}
+  #logo{font-size:14px}
+  #mission-id{font-size:8px}
+  .telem-cell{padding:0 8px}
+  .telem-val{font-size:11px}
+  #panel{width:100%;max-width:100%}
+  #back-btn{top:60px;left:10px}
+  #minimap{display:none!important}
+  .corner-bracket{display:none}
+}
+@media(max-width:480px){
+  #header{flex-wrap:nowrap;align-items:center}
+  #header-left{flex-direction:row;align-items:center;gap:8px;flex:1}
+  #mission-id{display:none}
+  #logo{font-size:13px}
+  .view-btn{padding:4px 7px;font-size:10px}
+  .view-btn .vb-label{display:none}
+  #speed-ctrl label{display:none}
+  #speed-slider{width:42px}
+  #pause-btn{padding:4px 8px;font-size:10px}
+  .telem-cell:nth-child(n+4){display:none}
+  .telem-val{font-size:10px}
+  #telem-bar{padding:5px 10px}
+  #panel{
+    width:100%;top:auto;bottom:0;height:72vh;
+    border-left:none;border-top:1px solid var(--border);
+    border-radius:12px 12px 0 0;
+    transform:translateY(100%);
+  }
+  #panel.open{transform:translateY(0)}
+  #panel::before{
+    content:'';display:block;width:32px;height:3px;
+    background:var(--border2);border-radius:2px;
+    margin:10px auto 0;flex-shrink:0;
+  }
+  #ir-overlay{top:auto;bottom:44px;right:0;left:0;width:100%;border-radius:0;border-left:none;border-right:none}
+  #tooltip{display:none}
+  .corner-bracket{display:none}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="corner-bracket cb-tl"></div>
+  <div class="corner-bracket cb-tr"></div>
+  <div class="corner-bracket cb-bl"></div>
+  <div class="corner-bracket cb-br"></div>
+
+  <canvas id="solar-canvas"></canvas>
+  <canvas id="wind-canvas"></canvas>
+  <div id="three-canvas"></div>
+  <div id="vx-canvas" style="display:none;position:absolute;top:0;left:0;width:100%;height:100%"></div>
+  <canvas id="cmp-canvas" style="display:none;position:absolute;top:0;left:0;width:100%;height:100%"></canvas>
+  <canvas id="tl-canvas" style="display:none;position:absolute;top:0;left:0;width:100%;height:100%"></canvas>
+
+  <!-- PHENOMENA TICKER -->
+  <div id="phenom-ticker" style="display:none;position:fixed;top:56px;left:50%;transform:translateX(-50%);z-index:90;
+    background:rgba(5,8,20,0.92);border:1px solid rgba(0,200,255,0.3);border-radius:3px;
+    padding:5px 16px;font-size:10px;font-family:'Space Mono',monospace;color:#00c8ff;
+    letter-spacing:.08em;white-space:nowrap;backdrop-filter:blur(8px);
+    box-shadow:0 2px 20px rgba(0,200,255,0.15);pointer-events:none;">
+    <span id="phenom-text">—</span>
+  </div>
+
+  <!-- TIMELINE SLIDER -->
+  <div id="tl-controls" style="display:none;position:fixed;bottom:44px;left:50%;transform:translateX(-50%);z-index:90;
+    background:rgba(5,8,20,0.92);border:1px solid rgba(255,180,50,0.3);border-radius:4px;
+    padding:10px 20px;text-align:center;backdrop-filter:blur(8px);min-width:340px;max-width:94vw;">
+    <div style="font-size:8px;font-family:'Space Mono',monospace;color:#ffaa44;letter-spacing:.14em;margin-bottom:8px">🕰 TIMELINE GEOLÓGICA DO SISTEMA SOLAR</div>
+    <input type="range" id="tl-slider" min="0" max="100" value="100" style="width:100%;accent-color:#f0b429;margin-bottom:6px">
+    <div id="tl-era-label" style="font-size:11px;color:#e8d880;font-family:'Space Mono',monospace;font-weight:700;margin-bottom:3px">PRESENTE — 0 anos atrás</div>
+    <div id="tl-era-desc" style="font-size:9px;color:#8870a0;font-family:'Space Mono',monospace;line-height:1.5">Sistema solar estável, vida complexa na Terra</div>
+  </div>
+
+  <!-- EXOPLANET OVERLAY -->
+  <div id="exo-overlay" style="display:none;position:fixed;top:64px;left:14px;z-index:70;width:240px;
+    background:rgba(5,3,18,0.92);border:1px solid rgba(120,80,255,0.4);border-radius:4px;
+    padding:12px 14px;backdrop-filter:blur(8px);box-shadow:0 4px 20px rgba(60,20,120,0.4);">
+    <div style="font-size:8px;font-family:'Space Mono',monospace;color:#a080ff;letter-spacing:.14em;margin-bottom:10px;display:flex;align-items:center;gap:6px">
+      <span style="width:6px;height:6px;border-radius:50%;background:#9060ff;box-shadow:0 0 6px #9060ff;display:inline-block"></span>
+      SISTEMAS EXOPLANETÁRIOS
+    </div>
+    <div id="exo-list"></div>
+  </div>
+
+  <!-- PROBES OVERLAY -->
+  <div id="probes-overlay" style="display:none;position:fixed;top:64px;right:14px;z-index:70;width:210px;
+    background:rgba(3,12,18,0.92);border:1px solid rgba(0,200,255,0.25);border-radius:4px;
+    padding:12px 14px;backdrop-filter:blur(8px);box-shadow:0 4px 20px rgba(0,80,120,0.4);">
+    <div style="font-size:8px;font-family:'Space Mono',monospace;color:#44bbff;letter-spacing:.14em;margin-bottom:10px;display:flex;align-items:center;gap:6px">
+      <span style="width:6px;height:6px;border-radius:50%;background:#00c8ff;box-shadow:0 0 6px #00c8ff;display:inline-block"></span>
+      SONDAS ATIVAS
+    </div>
+    <div id="probes-list"></div>
+  </div>
+
+  <!-- VORTEX INFO PANEL -->
+  <div id="vx-info" style="display:none;position:fixed;bottom:44px;left:50%;transform:translateX(-50%);z-index:60;
+    background:rgba(5,5,20,0.88);border:1px solid rgba(80,120,255,0.35);border-radius:4px;
+    padding:10px 20px;text-align:center;backdrop-filter:blur(8px);box-shadow:0 4px 20px rgba(0,0,40,0.8);
+    min-width:280px;max-width:94vw;">
+    <div style="font-size:8px;font-family:'Space Mono',monospace;color:#6080c0;letter-spacing:.15em;margin-bottom:6px">🌀 MODO VÓRTICE — MOVIMENTO HELIOCÊNTRICO REAL</div>
+    <div style="font-size:10px;color:#8ba8cc;font-family:'Space Mono',monospace;line-height:1.7">
+      O Sol se move a <span style="color:#a0c8ff">~220 km/s</span> em direção à Constelação de Hércules<br>
+      (Apex Solar · RA 18h, Dec +30°) · Via Láctea gira a <span style="color:#a0c8ff">230 km/s</span><br>
+      Planetas traçam <span style="color:#6090ff">espirais helicoidais</span> — não órbitas circulares
+    </div>
+    <div style="margin-top:8px;font-size:9px;color:#3a5080;font-family:'Space Mono',monospace">
+      DRAG = girar · SCROLL = zoom · As trilhas mostram os últimos <span id="vx-trail-years">2</span> anos orbitais
+    </div>
+  </div>
+
+  <!-- HEADER -->
+  <div id="header">
+    <div id="header-left">
+      <div id="logo">SOLAR<span class="brand">SYS</span><span class="ver">v5</span></div>
+      <div id="mission-id"><div class="dot"></div>MISSÃO ATIVA · VIA LÁCTEA / BRAÇO DE ÓRION · 1 UA REF.</div>
+    </div>
+    <div id="header-right">
+      <div id="view-switch">
+        <button class="view-btn active" id="view-orbit" onclick="setView('orbit')">🛰️ <span class="vb-label">Órbita</span></button>
+        <button class="view-btn" id="view-top" onclick="setView('top')">🔭 <span class="vb-label">Topo</span></button>
+        <button class="view-btn v3d" id="view-3d" onclick="setView('3d')">🌐 <span class="vb-label">3D</span></button>
+        <button class="view-btn vir" id="view-ir" onclick="setView('ir')">🌡 <span class="vb-label">IV</span></button>
+        <button class="view-btn vvx" id="view-vx" onclick="setView('vx')">🌀 <span class="vb-label">Vórtice</span></button>
+        <button class="view-btn vcmp" id="view-cmp" onclick="setView('cmp')">⚖️ <span class="vb-label">Escala</span></button>
+        <button class="view-btn vtl" id="view-tl" onclick="setView('tl')">🕰 <span class="vb-label">Tempo</span></button>
+      </div>
+      <div id="speed-ctrl">
+        <label>VEL</label>
+        <input type="range" id="speed-slider" min="0.1" max="5" step="0.1" value="0.1">
+        <span id="speed-val">0.1×</span>
+      </div>
+      <button id="pause-btn" onclick="togglePause()">⏸ PAUSAR</button>
+    </div>
+  </div>
+
+  <button id="back-btn" onclick="resetView()">← VISÃO GERAL</button>
+  <div id="zoom-label">ZOOM: <span id="zoom-val">1.0×</span></div>
+  <div id="hint-3d">⎇ DRAG GIRAR · SCROLL ZOOM</div>
+  <div id="theme-btn" onclick="toggleTheme()" title="Tema">🌙</div>
+
+  <!-- MINI MAP -->
+  <div id="minimap" class="show">
+    <canvas id="minimap-canvas" width="100" height="100"></canvas>
+    <div id="minimap-label">MINI MAP</div>
+  </div>
+
+  <!-- TELEMETRY BAR -->
+  <div id="telem-bar">
+    <div class="telem-cell">
+      <div class="telem-label">Missão T+</div>
+      <div class="telem-val accent" id="sim-time">00:00:00</div>
+    </div>
+    <div class="telem-cell">
+      <div class="telem-label">Zoom</div>
+      <div class="telem-val" id="telem-zoom">1.00×</div>
+    </div>
+    <div class="telem-cell">
+      <div class="telem-label">Via Láctea</div>
+      <div class="telem-val green">26.000 al</div>
+    </div>
+    <div class="telem-cell">
+      <div class="telem-label">Planetas</div>
+      <div class="telem-val gold">8 ativos</div>
+    </div>
+    <div class="telem-cell">
+      <div class="telem-label">Tipo estelar</div>
+      <div class="telem-val">G2V</div>
+    </div>
+    <div class="spacer"></div>
+    <div class="telem-right">
+      <div style="font-size:8px;color:var(--text4);font-family:'Space Mono',monospace;letter-spacing:.1em">SISTEMA OPERACIONAL</div>
+      <div style="width:6px;height:6px;border-radius:50%;background:var(--green);box-shadow:0 0 6px var(--green);animation:pulse-dot 2s ease-in-out infinite"></div>
+    </div>
+  </div>
+
+  <!-- IR OVERLAY -->
+  <div id="ir-overlay">
+    <div id="ir-overlay-title">SENSOR INFRAVERMELHO ATIVO</div>
+    <div id="ir-spectrum-bar"></div>
+    <div id="ir-spectrum-labels">
+      <span>50K</span><span>500K</span><span>5.800K</span>
+    </div>
+    <div id="ir-planet-list"></div>
+  </div>
+
+  <!-- PANEL -->
+  <div id="panel">
+    <div id="panel-header">
+      <div id="p-identity">
+        <canvas id="p-sphere-icon" width="40" height="40"></canvas>
+        <div id="p-name-wrap">
+          <div id="p-name">Sol</div>
+          <div id="p-type">Estrela · G2V · 1ª posição</div>
+        </div>
+      </div>
+      <div id="panel-close" onclick="closePanel()">✕</div>
+    </div>
+    <div id="panel-scroll">
+      <div id="p-desc">Descrição do corpo celeste.</div>
+
+      <!-- Thermal gauge -->
+      <div id="p-thermal">
+        <div id="p-thermal-label">📡 Leitura Térmica (Infravermelho)</div>
+        <div id="p-thermal-gauge-wrap">
+          <div id="p-thermal-track"></div>
+          <div id="p-thermal-marker" style="left:50%"></div>
+        </div>
+        <div id="p-thermal-temps">
+          <span>50K</span><span>500K</span><span>5.800K</span>
+        </div>
+        <div id="p-thermal-reading">
+          <div id="p-thermal-k">—</div>
+          <div id="p-thermal-c">—</div>
+        </div>
+        <div id="p-thermal-note">—</div>
+      </div>
+
+      <div class="p-section">
+        <div class="p-section-label">Dados Físicos</div>
+        <div class="p-grid" id="p-stats"></div>
+      </div>
+      <div class="p-section">
+        <div class="p-section-label">Órbita</div>
+        <div id="p-orbit-wrap">
+          <div id="p-orbit-meta">
+            <div id="p-period-text">—</div>
+          </div>
+          <div id="p-orbit-bar"><div id="p-orbit-fill"></div></div>
+          <div id="p-orbit-ends"><span>Periélio</span><span>Afélio</span></div>
+        </div>
+      </div>
+      <div class="p-section" id="p-moons-section">
+        <div class="p-section-label">Luas Principais</div>
+        <div class="p-moon-list" id="p-moons"></div>
+      </div>
+      <div class="p-section">
+        <div class="p-section-label">Dados de Missão</div>
+        <div id="p-facts"></div>
+      </div>
+
+      <!-- Atmospheric Composition -->
+      <div id="p-atmo">
+        <div id="p-atmo-label">Composição Atmosférica</div>
+        <div id="p-atmo-content"></div>
+      </div>
+
+      <!-- Habitability Index -->
+      <div id="p-habit">
+        <div id="p-habit-label">Índice de Habitabilidade</div>
+        <div id="p-habit-score-row">
+          <div id="p-habit-score">—</div>
+          <div id="p-habit-verdict">
+            <div id="p-habit-verdict-main">—</div>
+            <div id="p-habit-verdict-sub">—</div>
+          </div>
+        </div>
+        <div id="p-habit-gauge"><div id="p-habit-gauge-fill"></div></div>
+        <div class="habit-factors" id="p-habit-factors"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="tooltip">
+    <span class="tt-name" id="tt-name"></span>
+    <div class="tt-row">
+      <span class="tt-val" id="tt-hint"></span>
+    </div>
+  </div>
+</div>
+
+<script>
+// ================================================================
+//  PLANET DATA
+// ================================================================
+function logOrbit(au){ return Math.log(1 + au * 4) * 180; }
+
+const PLANETS = [
+  { id:'sun', name:'Sol', type:'Estrela — Anã Amarela (G2V)', color:'#ff8c00', glow:'#ff8c00', radius:38, orbitR:0, period:0, angle:0, au:0, age:'4,6 bi anos',
+    desc:'A estrela central do nosso sistema solar. Uma gigante esfera de plasma incandescente que sustenta toda vida através de fusão nuclear. Representa 99,86% da massa total do sistema.',
+    stats:[{l:'Diâmetro',v:'1.392.700',u:'km'},{l:'Massa',v:'1,99×10³⁰',u:'kg'},{l:'Temp. sup.',v:'5.778',u:'K'},{l:'Temp. núcleo',v:'15.000.000',u:'K'},{l:'Luminosidade',v:'3,83×10²⁶',u:'W'},{l:'Rotação',v:'25–35',u:'dias'}],
+    facts:['Produz energia por fusão nuclear: 620 Mt de H→He por segundo.','A luz leva 8 min 20 s para chegar à Terra.','O Sol já consumiu ~50% do H do núcleo.','Expandirá em Gigante Vermelha em ~5 bilhões de anos.'], moons:[], badge:{color:'#ff8c00',bg:'#150800'} },
+
+  { id:'mercury', name:'Mercúrio', type:'Planeta Rochoso · 1ª órbita', color:'#a8a8a8', glow:'#c8c8c8', radius:4.2, orbitR:logOrbit(0.387), period:0.241, angle:1.2, au:0.387, age:'4,5 bi anos',
+    desc:'O menor planeta, mais próximo do Sol. Sem atmosfera significativa, sofre as maiores variações de temperatura do sistema solar. Seu núcleo de ferro é desproporcionalmente grande.',
+    stats:[{l:'Diâmetro',v:'4.879',u:'km'},{l:'Massa',v:'3,3×10²³',u:'kg'},{l:'Temp. dia',v:'430',u:'°C'},{l:'Temp. noite',v:'−180',u:'°C'},{l:'Dist. Sol',v:'0,387',u:'UA'},{l:'Luas',v:'0',u:''}],
+    facts:['Ano de apenas 88 dias terrestres.','Apesar de ser o mais próximo do Sol, não é o mais quente.','Núcleo de ferro: 85% do raio total.','Maior variação térmica do sistema solar: 610°C.'], moons:[], badge:{color:'#a0a0a0',bg:'#0f0f0f'} },
+
+  { id:'venus', name:'Vênus', type:'Planeta Rochoso · 2ª órbita', color:'#e0b060', glow:'#f0d080', radius:10.4, orbitR:logOrbit(0.723), period:0.615, angle:2.7, au:0.723, age:'4,5 bi anos',
+    desc:'O planeta mais quente devido ao intenso efeito estufa de CO₂. Temperatura constante de 465°C. Gira em sentido retrógrado e seu dia é mais longo que seu ano.',
+    stats:[{l:'Diâmetro',v:'12.104',u:'km'},{l:'Massa',v:'4,9×10²⁴',u:'kg'},{l:'Temperatura',v:'737',u:'K'},{l:'Pressão atm.',v:'92',u:'atm'},{l:'Dist. Sol',v:'0,723',u:'UA'},{l:'Luas',v:'0',u:''}],
+    facts:['Um dia venusiano dura 243 dias terrestres — mais que seu ano.','Efeito estufa mantém +465°C constante.','Rotação retrógrada: o Sol nasce a oeste.','Chuvas de ácido sulfúrico nas nuvens superiores.'], moons:[], badge:{color:'#c9a840',bg:'#140e00'} },
+
+  { id:'earth', name:'Terra', type:'Planeta Rochoso · 3ª órbita', color:'#3db8f0', glow:'#70d8ff', radius:11, orbitR:logOrbit(1.0), period:1.0, angle:0, au:1.0, age:'4,54 bi anos',
+    desc:'O único planeta confirmado com vida. Localizado na zona habitável do Sol, a exatos 1 UA. Possui água líquida, atmosfera protetora e campo magnético.',
+    stats:[{l:'Diâmetro',v:'12.742',u:'km'},{l:'Massa',v:'5,97×10²⁴',u:'kg'},{l:'Temperatura',v:'288',u:'K'},{l:'Água sup.',v:'71',u:'%'},{l:'Dist. Sol',v:'1,000',u:'UA'},{l:'Luas',v:'1',u:'(Lua)'}],
+    facts:['Único planeta confirmado com vida: +8,7 milhões de espécies.','A Lua estabiliza a inclinação axial — fundamental para o clima.','Campo magnético protege do vento solar.','70,8% da superfície coberta por oceanos.'],
+    moons:[{name:'Lua',color:'#c8c8c8',radiusFactor:.27,distFactor:2.2,period:.36,note:'3.474 km'}], badge:{color:'#0080b0',bg:'#001824'} },
+
+  { id:'mars', name:'Marte', type:'Planeta Rochoso · 4ª órbita', color:'#e04040', glow:'#ff6655', radius:5.8, orbitR:logOrbit(1.524), period:1.881, angle:0.8, au:1.524, age:'4,5 bi anos',
+    desc:'O Planeta Vermelho. Possui a maior montanha (Olympus Mons, 21 km) e o maior cânion (Valles Marineris, 4.000 km) do sistema solar. Principal candidato à colonização humana.',
+    stats:[{l:'Diâmetro',v:'6.779',u:'km'},{l:'Massa',v:'6,4×10²³',u:'kg'},{l:'Temperatura',v:'213',u:'K'},{l:'Dist. Sol',v:'1,524',u:'UA'},{l:'Luas',v:'2',u:'Fobos/Deimos'},{l:'Dia',v:'24h 37m',u:''}],
+    facts:['Olympus Mons: 21 km — maior vulcão do sistema solar.','Valles Marineris: 4.000 km de extensão.','Evidências de oceanos há 3–4 bilhões de anos.','Tempestades de poeira cobrem o planeta por meses.'],
+    moons:[{name:'Fobos',color:'#907868',radiusFactor:.12,distFactor:1.9,period:.13,note:'22 km'},{name:'Deimos',color:'#a08878',radiusFactor:.09,distFactor:2.6,period:.5,note:'12 km'}], badge:{color:'#c02020',bg:'#150000'} },
+
+  { id:'jupiter', name:'Júpiter', type:'Gigante Gasoso · 5ª órbita', color:'#c07830', glow:'#e0a050', radius:26, orbitR:logOrbit(5.203), period:11.86, angle:1.5, au:5.203, age:'4,6 bi anos',
+    desc:'O maior planeta do sistema solar. Uma gigante de gás com 95 luas confirmadas. A Grande Mancha Vermelha é uma tempestade com mais de 400 anos de duração.',
+    stats:[{l:'Diâmetro',v:'139.820',u:'km'},{l:'Massa',v:'1,9×10²⁷',u:'kg'},{l:'Temperatura',v:'165',u:'K'},{l:'Dist. Sol',v:'5,203',u:'UA'},{l:'Luas',v:'95',u:'confirmadas'},{l:'Dia',v:'9h 56m',u:''}],
+    facts:['Grande Mancha Vermelha: tempestade ativa há +400 anos.','Ganimedes é maior que Mercúrio (5.268 km).','Campo magnético 20.000× mais forte que o da Terra.','Protege o sistema solar interno gravitacionalmente.'],
+    moons:[{name:'Io',color:'#e8d060',radiusFactor:.13,distFactor:1.55,period:.07,note:'3.643 km'},{name:'Europa',color:'#d0c0a0',radiusFactor:.11,distFactor:1.85,period:.14,note:'3.122 km'},{name:'Ganimedes',color:'#a89880',radiusFactor:.18,distFactor:2.25,period:.28,note:'5.268 km'},{name:'Calisto',color:'#807060',radiusFactor:.16,distFactor:2.7,period:.65,note:'4.821 km'}], badge:{color:'#985820',bg:'#140a00'} },
+
+  { id:'saturn', name:'Saturno', type:'Gigante Gasoso · 6ª órbita', color:'#e0c880', glow:'#f0dfa0', radius:22, orbitR:logOrbit(9.537), period:29.46, angle:2.2, au:9.537, age:'4,5 bi anos',
+    desc:'O planeta dos anéis, a 9,537 UA do Sol. Seu sistema de anéis de gelo e rocha é o mais espetacular do sistema. Possui 146 luas — Titã tem atmosfera densa e lagos de metano.',
+    stats:[{l:'Diâmetro',v:'116.460',u:'km'},{l:'Massa',v:'5,7×10²⁶',u:'kg'},{l:'Temperatura',v:'134',u:'K'},{l:'Dist. Sol',v:'9,537',u:'UA'},{l:'Luas',v:'146',u:'confirmadas'},{l:'Anéis',v:'7',u:'grupos'}],
+    facts:['Densidade menor que a água — flutuaria em oceano suficiente.','Anéis: 282.000 km de extensão, apenas 20 m de espessura.','Titã tem lagos de metano líquido e atmosfera densa.','Um ano em Saturno: 29,5 anos terrestres.'],
+    moons:[{name:'Titã',color:'#d0a050',radiusFactor:.18,distFactor:2.6,period:.4,note:'5.150 km'},{name:'Reia',color:'#c0b8a8',radiusFactor:.09,distFactor:2.1,period:.18,note:'1.527 km'},{name:'Encélado',color:'#e8f4ff',radiusFactor:.06,distFactor:1.8,period:.1,note:'504 km'}], badge:{color:'#a89030',bg:'#141000'} },
+
+  { id:'uranus', name:'Urano', type:'Gigante de Gelo · 7ª órbita', color:'#60c0d8', glow:'#90d8f0', radius:16, orbitR:logOrbit(19.19), period:84.01, angle:3.1, au:19.19, age:'4,5 bi anos',
+    desc:'O planeta inclinado, com eixo de rotação de 98° — praticamente de lado. Gigante de gelo com interior de água, amônia e metano. Possui 13 anéis escuros.',
+    stats:[{l:'Diâmetro',v:'50.724',u:'km'},{l:'Massa',v:'8,7×10²⁵',u:'kg'},{l:'Temperatura',v:'76',u:'K'},{l:'Dist. Sol',v:'19,19',u:'UA'},{l:'Luas',v:'28',u:'conhecidas'},{l:'Inclinação',v:'97,8°',u:''}],
+    facts:['Eixo inclinado em 97,77° — gira de lado.','13 anéis conhecidos — os mais escuros do sistema.','Um polo: 42 anos sem luz + 42 anos de luz contínua.','Cor ciano: CH₄ na atmosfera absorve luz vermelha.'],
+    moons:[{name:'Titânia',color:'#a0b0c0',radiusFactor:.12,distFactor:2.1,period:.23,note:'1.578 km'},{name:'Oberon',color:'#9098a8',radiusFactor:.11,distFactor:2.6,period:.35,note:'1.523 km'}], badge:{color:'#3090a8',bg:'#001418'} },
+
+  { id:'neptune', name:'Netuno', type:'Gigante de Gelo · 8ª órbita', color:'#3050d8', glow:'#5070ff', radius:15, orbitR:logOrbit(30.07), period:164.8, angle:4.5, au:30.07, age:'4,5 bi anos',
+    desc:'O planeta mais distante, a 30,07 UA. Ventos de até 2.100 km/h — os mais rápidos do sistema. Foi previsto matematicamente por Adams e Le Verrier antes de ser observado.',
+    stats:[{l:'Diâmetro',v:'49.244',u:'km'},{l:'Massa',v:'1,02×10²⁶',u:'kg'},{l:'Temperatura',v:'72',u:'K'},{l:'Dist. Sol',v:'30,07',u:'UA'},{l:'Luas',v:'16',u:'conhecidas'},{l:'Ventos',v:'2.100',u:'km/h'}],
+    facts:['Primeiro planeta previsto matematicamente antes de ser visto.','Ventos mais rápidos do sistema: 2.100 km/h.','Tritão orbita no sentido retrógrado — captura gravitacional.','Ano de 164,8 anos terrestres.'],
+    moons:[{name:'Tritão',color:'#c0c8d8',radiusFactor:.16,distFactor:2.2,period:.18,note:'2.707 km — retrógrada'}], badge:{color:'#2040b0',bg:'#000512'} },
+];
+
+// ================================================================
+//  IR THERMAL DATA — Planck radiation physics
+//  Temp em Kelvin. Stefan-Boltzmann: P = σT⁴
+//  σ = 5.67e-8 W/m²/K⁴
+// ================================================================
+const IR_DATA = {
+  sun:     { tempK:5778, label:'5.778 K', note:'Fotosfera — fusão nuclear ativa' },
+  mercury: { tempK:440,  label:'167 K eq / 700 K dia', note:'Sem atmosfera — variação de 610°C' },
+  venus:   { tempK:737,  label:'737 K',   note:'Efeito estufa extremo de CO₂' },
+  earth:   { tempK:288,  label:'288 K',   note:'Zona habitável — média +15°C' },
+  mars:    { tempK:213,  label:'213 K',   note:'Atmosfera tênue, −60°C média' },
+  jupiter: { tempK:165,  label:'165 K',   note:'Calor interno + irradiação solar' },
+  saturn:  { tempK:134,  label:'134 K',   note:'Calor interno: 2× fluxo solar' },
+  uranus:  { tempK:76,   label:'76 K',    note:'Anomalia: mínimo calor interno' },
+  neptune: { tempK:72,   label:'72 K',    note:'Calor interno: 2,6× fluxo solar' },
+};
+
+// ================================================================
+//  ATMOSPHERIC COMPOSITION DATA
+//  Dados baseados em medições da NASA/ESA/JAXA
+// ================================================================
+const ATMO_DATA = {
+  sun: [
+    {sym:'H',  name:'Hidrogênio',  pct:73.46, color:'#60c0ff'},
+    {sym:'He', name:'Hélio',       pct:24.85, color:'#ffe066'},
+    {sym:'O',  name:'Oxigênio',    pct:0.77,  color:'#66ffcc'},
+    {sym:'C',  name:'Carbono',     pct:0.29,  color:'#ff8866'},
+    {sym:'Fe', name:'Ferro',       pct:0.16,  color:'#cc8844'},
+    {sym:'Ne', name:'Neônio',      pct:0.12,  color:'#ff66aa'},
+  ],
+  mercury: null, // sem atmosfera significativa
+  venus: [
+    {sym:'CO₂', name:'Dióx. Carbono', pct:96.5,  color:'#ff8844'},
+    {sym:'N₂',  name:'Nitrogênio',    pct:3.5,   color:'#88aaff'},
+    {sym:'SO₂', name:'Dióx. Enxofre', pct:0.015, color:'#ffee44'},
+    {sym:'H₂O', name:'Vapor Água',    pct:0.002, color:'#44ccff'},
+  ],
+  earth: [
+    {sym:'N₂',  name:'Nitrogênio',    pct:78.08, color:'#88aaff'},
+    {sym:'O₂',  name:'Oxigênio',      pct:20.95, color:'#66ffcc'},
+    {sym:'Ar',  name:'Argônio',       pct:0.93,  color:'#aaaacc'},
+    {sym:'CO₂', name:'Dióx. Carbono', pct:0.042, color:'#ff8844'},
+    {sym:'H₂O', name:'Vapor Água',    pct:0.4,   color:'#44ccff'},
+    {sym:'CH₄', name:'Metano',        pct:0.0002,color:'#66ff88'},
+  ],
+  mars: [
+    {sym:'CO₂', name:'Dióx. Carbono', pct:95.32, color:'#ff8844'},
+    {sym:'N₂',  name:'Nitrogênio',    pct:2.6,   color:'#88aaff'},
+    {sym:'Ar',  name:'Argônio',       pct:1.9,   color:'#aaaacc'},
+    {sym:'O₂',  name:'Oxigênio',      pct:0.13,  color:'#66ffcc'},
+    {sym:'CO',  name:'Monóx. Carbono',pct:0.08,  color:'#ffcc44'},
+  ],
+  jupiter: [
+    {sym:'H₂',  name:'Hidrogênio',    pct:89.8,  color:'#60c0ff'},
+    {sym:'He',  name:'Hélio',         pct:10.2,  color:'#ffe066'},
+    {sym:'CH₄', name:'Metano',        pct:0.3,   color:'#66ff88'},
+    {sym:'NH₃', name:'Amônia',        pct:0.026, color:'#ff88cc'},
+    {sym:'H₂O', name:'Vapor Água',    pct:0.004, color:'#44ccff'},
+  ],
+  saturn: [
+    {sym:'H₂',  name:'Hidrogênio',    pct:96.3,  color:'#60c0ff'},
+    {sym:'He',  name:'Hélio',         pct:3.25,  color:'#ffe066'},
+    {sym:'CH₄', name:'Metano',        pct:0.45,  color:'#66ff88'},
+    {sym:'NH₃', name:'Amônia',        pct:0.0125,color:'#ff88cc'},
+    {sym:'HD',  name:'Deutério H',    pct:0.011, color:'#99ccff'},
+  ],
+  uranus: [
+    {sym:'H₂',  name:'Hidrogênio',    pct:82.5,  color:'#60c0ff'},
+    {sym:'He',  name:'Hélio',         pct:15.2,  color:'#ffe066'},
+    {sym:'CH₄', name:'Metano',        pct:2.3,   color:'#66ff88'},
+    {sym:'NH₃', name:'Amônia',        pct:0.009, color:'#ff88cc'},
+    {sym:'H₂S', name:'Sulf. Hidrog.', pct:0.008, color:'#aaff44'},
+  ],
+  neptune: [
+    {sym:'H₂',  name:'Hidrogênio',    pct:80.0,  color:'#60c0ff'},
+    {sym:'He',  name:'Hélio',         pct:19.0,  color:'#ffe066'},
+    {sym:'CH₄', name:'Metano',        pct:1.5,   color:'#66ff88'},
+    {sym:'NH₃', name:'Amônia',        pct:0.01,  color:'#ff88cc'},
+    {sym:'H₂S', name:'Sulf. Hidrog.', pct:0.005, color:'#aaff44'},
+  ],
+};
+
+// Atmospheric data for moons
+const MOON_ATMO = {
+  'Titã':     [{sym:'N₂',name:'Nitrogênio',pct:95,color:'#88aaff'},{sym:'CH₄',name:'Metano',pct:5,color:'#66ff88'},{sym:'H₂',name:'Hidrogênio',pct:0.1,color:'#60c0ff'}],
+  'Europa':   null,
+  'Encélado': [{sym:'H₂O',name:'Vapor Água',pct:91,color:'#44ccff'},{sym:'N₂',name:'Nitrogênio',pct:4,color:'#88aaff'},{sym:'CO₂',name:'CO₂',pct:3.2,color:'#ff8844'},{sym:'CH₄',name:'Metano',pct:1.7,color:'#66ff88'}],
+  'Io':       [{sym:'SO₂',name:'Dióx. Enxofre',pct:90,color:'#ffee44'},{sym:'S',name:'Enxofre',pct:9,color:'#ffcc00'},{sym:'SO',name:'Monóx. Enxofre',pct:1,color:'#ffaa00'}],
+  'Tritão':   [{sym:'N₂',name:'Nitrogênio',pct:99.9,color:'#88aaff'},{sym:'CH₄',name:'Metano',pct:0.01,color:'#66ff88'}],
+};
+
+// ================================================================
+//  HABITABILITY INDEX DATA
+//  ESI (Earth Similarity Index) — escala 0–100%
+//  Baseado em: temperatura, água, atmosfera, energia, campo magnético
+// ================================================================
+const HABIT_DATA = {
+  sun: {
+    score: 0, color: '#ff4422',
+    verdict: 'INABITÁVEL', sub: 'Estrela ativa · fusão nuclear',
+    factors: [{l:'Temperatura',v:'5778K',ok:false},{l:'Superfície',v:'Plasma',ok:false},{l:'Água líquida',v:'Impossível',ok:false},{l:'Campo mag.',v:'N/A',ok:false}]
+  },
+  mercury: {
+    score: 3, color: '#ff6633',
+    verdict: 'INABITÁVEL', sub: 'Sem atmosfera · extremos térmicos',
+    factors: [{l:'Temperatura',v:'430°C dia',ok:false},{l:'Atmosfera',v:'Ausente',ok:false},{l:'Água líquida',v:'Impossível',ok:false},{l:'Campo mag.',v:'Fraco',ok:false}]
+  },
+  venus: {
+    score: 8, color: '#ff7744',
+    verdict: 'INABITÁVEL', sub: 'Efeito estufa extremo · chuva ácida',
+    factors: [{l:'Temperatura',v:'464°C',ok:false},{l:'Pressão atm.',v:'92× Terra',ok:false},{l:'Água líquida',v:'Impossível',ok:false},{l:'H₂SO₄',v:'Nuvens ácidas',ok:false}]
+  },
+  earth: {
+    score: 100, color: '#00e676',
+    verdict: 'HABITÁVEL ✓', sub: 'Zona habitável confirmada · vida ativa',
+    factors: [{l:'Temperatura',v:'15°C média',ok:true},{l:'Atmosfera',v:'N₂+O₂',ok:true},{l:'Água líquida',v:'71% sup.',ok:true},{l:'Campo mag.',v:'Protetor',ok:true}]
+  },
+  mars: {
+    score: 28, color: '#ffaa22',
+    verdict: 'POTENCIAL BAIXO', sub: 'Candidato à vida primitiva passada',
+    factors: [{l:'Temperatura',v:'−60°C média',ok:false},{l:'Atmosfera',v:'Tênue CO₂',ok:false},{l:'Água líquida',v:'Subsolo?',ok:null},{l:'Campo mag.',v:'Ausente',ok:false}]
+  },
+  jupiter: {
+    score: 2, color: '#ff5533',
+    verdict: 'INABITÁVEL', sub: 'Gigante gasoso · sem superfície sólida',
+    factors: [{l:'Superfície',v:'Gás/líquido',ok:false},{l:'Temperatura',v:'−110°C',ok:false},{l:'Pressão',v:'Extrema',ok:false},{l:'Radiação',v:'Intensíssima',ok:false}]
+  },
+  saturn: {
+    score: 2, color: '#ff5533',
+    verdict: 'INABITÁVEL', sub: 'Gigante gasoso · Titã tem potencial',
+    factors: [{l:'Superfície',v:'Gás/líquido',ok:false},{l:'Temperatura',v:'−139°C',ok:false},{l:'Luas',v:'Titã — Encélado',ok:null},{l:'Campo mag.',v:'Forte',ok:null}]
+  },
+  uranus: {
+    score: 1, color: '#ff4422',
+    verdict: 'INABITÁVEL', sub: 'Gigante de gelo · eixo extremo',
+    factors: [{l:'Temperatura',v:'−197°C',ok:false},{l:'Inclinação',v:'97,8°',ok:false},{l:'Água líquida',v:'Congelada',ok:false},{l:'Atmosfera',v:'H₂+He+CH₄',ok:false}]
+  },
+  neptune: {
+    score: 1, color: '#ff4422',
+    verdict: 'INABITÁVEL', sub: 'Ventos 2100 km/h · extremamente frio',
+    factors: [{l:'Temperatura',v:'−201°C',ok:false},{l:'Ventos',v:'2100 km/h',ok:false},{l:'Superfície',v:'Gás/gelo',ok:false},{l:'Distância',v:'30 UA',ok:false}]
+  },
+};
+
+// Moon habitability
+const MOON_HABIT = {
+  'Lua':      {score:12,color:'#ff7744',verdict:'INABITÁVEL',sub:'Sem atmosfera · radiação solar',factors:[{l:'Atmosfera',v:'Ausente',ok:false},{l:'Água',v:'Gelo polar',ok:null},{l:'Temperatura',v:'−20°C méd.',ok:false},{l:'Campo mag.',v:'Ausente',ok:false}]},
+  'Fobos':    {score:2, color:'#ff4422',verdict:'INABITÁVEL',sub:'Asteroide capturado · sem atmosfera',factors:[{l:'Atmosfera',v:'Ausente',ok:false},{l:'Gravidade',v:'Mínima',ok:false},{l:'Temperatura',v:'−40°C méd.',ok:false},{l:'Radiação',v:'Alta',ok:false}]},
+  'Deimos':   {score:2, color:'#ff4422',verdict:'INABITÁVEL',sub:'Asteroide capturado · sem atmosfera',factors:[{l:'Atmosfera',v:'Ausente',ok:false},{l:'Gravidade',v:'Mínima',ok:false},{l:'Temperatura',v:'−40°C méd.',ok:false},{l:'Radiação',v:'Alta',ok:false}]},
+  'Europa':   {score:52,color:'#44ccff',verdict:'POTENCIAL ALTO 🔬',sub:'Oceano subsuperficial confirmado',factors:[{l:'Oceano',v:'~100 km prof.',ok:true},{l:'Calor intern.',v:'Marés de Io',ok:true},{l:'Compostos org.',v:'Provável',ok:null},{l:'Radiação',v:'Alta (sup.)',ok:false}]},
+  'Ganimedes':{score:18,color:'#ff9933',verdict:'POTENCIAL BAIXO',sub:'Oceano interno provável',factors:[{l:'Oceano',v:'Interno?',ok:null},{l:'Campo mag.',v:'Próprio',ok:true},{l:'Temperatura',v:'−163°C sup.',ok:false},{l:'Atmosfera',v:'O₂ tênue',ok:null}]},
+  'Io':       {score:5, color:'#ff5533',verdict:'INABITÁVEL',sub:'Vulcanismo extremo · SO₂',factors:[{l:'Vulcões',v:'400+ ativos',ok:false},{l:'Temperatura',v:'−143°C méd.',ok:false},{l:'SO₂',v:'Atmosfera',ok:false},{l:'Radiação',v:'Extrema',ok:false}]},
+  'Calisto':  {score:14,color:'#ff8833',verdict:'INABITÁVEL',sub:'Oceano interno possível',factors:[{l:'Oceano',v:'Incerto',ok:null},{l:'Campo mag.',v:'Ausente',ok:false},{l:'Temperatura',v:'−139°C',ok:false},{l:'Radiação',v:'Moderada',ok:null}]},
+  'Titã':     {score:64,color:'#66dd44',verdict:'POTENCIAL ALTO 🔬',sub:'Lagos de metano · atmosfera densa',factors:[{l:'Atmosfera',v:'N₂ 1,45 atm',ok:true},{l:'Lagos',v:'CH₄ líquido',ok:null},{l:'Compostos org.',v:'Abundantes',ok:true},{l:'Temperatura',v:'−179°C',ok:false}]},
+  'Encélado': {score:70,color:'#44ff88',verdict:'POTENCIAL MUITO ALTO 🔬',sub:'Plumas de água com orgânicos',factors:[{l:'Oceano',v:'Quente · salino',ok:true},{l:'Plumas H₂O',v:'Erupções ativas',ok:true},{l:'Compostos org.',v:'Detectados',ok:true},{l:'Calor intern.',v:'Maré + geo',ok:true}]},
+  'Reia':     {score:8, color:'#ff6644',verdict:'INABITÁVEL',sub:'Superfície gelada · sem calor',factors:[{l:'Temperatura',v:'−174°C',ok:false},{l:'Oceano',v:'Improvável',ok:false},{l:'Atmosfera',v:'O₂ traço',ok:false},{l:'Campo mag.',v:'Ausente',ok:false}]},
+  'Titânia':  {score:8, color:'#ff6644',verdict:'INABITÁVEL',sub:'Urano — gelo e rocha',factors:[{l:'Temperatura',v:'−200°C',ok:false},{l:'Atmosfera',v:'CO₂ traço',ok:false},{l:'Oceano',v:'Improvável',ok:false},{l:'Campo mag.',v:'Ausente',ok:false}]},
+  'Oberon':   {score:7, color:'#ff6644',verdict:'INABITÁVEL',sub:'Urano — superfície escura',factors:[{l:'Temperatura',v:'−198°C',ok:false},{l:'Atmosfera',v:'Ausente',ok:false},{l:'Oceano',v:'Improvável',ok:false},{l:'Campo mag.',v:'Ausente',ok:false}]},
+  'Tritão':   {score:10,color:'#ff7733',verdict:'INABITÁVEL',sub:'Capturado · retrógrado · criovulcões',factors:[{l:'Temperatura',v:'−235°C',ok:false},{l:'Atmosfera',v:'N₂ tênue',ok:null},{l:'Criovulcões',v:'N₂ líquido',ok:null},{l:'Campo mag.',v:'Ausente',ok:false}]},
+};
+
+
+const MAX_POWER = Math.pow(5778, 4);
+function irPower(tempK){ return Math.pow(tempK, 4) / MAX_POWER; }
+
+// ================================================================
+//  IR COLOR MAP — scientific false-color palette
+//  Inspired by NASA IRTF / WISE spacecraft false-color rendering
+//  Maps log(T) normalized 0→1 to a perceptually distinct palette
+// ================================================================
+function irColor(tempK){
+  const minT = 50, maxT = 5800;
+  const t = Math.max(0, Math.min(1, Math.log(tempK/minT) / Math.log(maxT/minT)));
+  const stops = [
+    [0.00,[  0,  0, 20]],
+    [0.06,[  0,  0, 80]],
+    [0.14,[  0, 20,200]],
+    [0.22,[  0,140,220]],
+    [0.30,[  0,220, 80]],
+    [0.40,[180,220,  0]],
+    [0.52,[255,120,  0]],
+    [0.65,[255, 30, 10]],
+    [0.80,[255,180, 40]],
+    [0.92,[255,240,180]],
+    [1.00,[255,255,255]],
+  ];
+  let lo=stops[0],hi=stops[stops.length-1];
+  for(let i=0;i<stops.length-1;i++){
+    if(t>=stops[i][0]&&t<=stops[i+1][0]){lo=stops[i];hi=stops[i+1];break;}
+  }
+  const f=lo[0]===hi[0]?0:(t-lo[0])/(hi[0]-lo[0]);
+  const lr=(a,b,f)=>Math.round(a+(b-a)*f);
+  const R=lr(lo[1][0],hi[1][0],f),G=lr(lo[1][1],hi[1][1],f),B=lr(lo[1][2],hi[1][2],f);
+  return {r:R,g:G,b:B,css:`rgb(${R},${G},${B})`,rgba:(a)=>`rgba(${R},${G},${B},${a})`};
+}
+
+// ================================================================
+//  CANVAS + STATE
+// ================================================================
+const canvas = document.getElementById('solar-canvas');
+const ctx = canvas.getContext('2d');
+const windCanvas = document.getElementById('wind-canvas');
+const windCtx = windCanvas.getContext('2d');
+
+let darkMode = true;
+let paused = false;
+let speed = 0.1;
+let time = 0;
+let viewMode = 'orbit';
+let selectedPlanet = null;
+let hoveredPlanet = null;
+let isDragging = false;
+let dragStart = {x:0,y:0};
+let panStart = {x:0,y:0};
+let zoom, targetZoom, panX=0, panY=0, targetPanX=0, targetPanY=0;
+
+function defaultZoom(){
+  const w=window.innerWidth;
+  if(w<400)return .36; if(w<600)return .46; if(w<860)return .56; return .70;
+}
+zoom=defaultZoom(); targetZoom=defaultZoom();
+
+function resize(){
+  canvas.width=window.innerWidth; canvas.height=window.innerHeight;
+  windCanvas.width=window.innerWidth; windCanvas.height=window.innerHeight;
+}
+window.addEventListener('resize',()=>{
+  resize();
+  if(viewMode==='3d'&&threeRenderer){
+    threeRenderer.setSize(window.innerWidth,window.innerHeight);
+    threeCamera.aspect=window.innerWidth/window.innerHeight;
+    threeCamera.updateProjectionMatrix();
+  }
+  if(!selectedPlanet){zoom=defaultZoom();targetZoom=defaultZoom();}
+});
+resize();
+
+function cx(){return canvas.width/2+panX}
+function cy(){return canvas.height/2+panY}
+function squash(){return viewMode==='top'?1:0.38}
+
+function planetPos(p,t){
+  if(p.orbitR===0)return{x:cx(),y:cy()};
+  const angle=p.angle+t/(p.period||1)*0.3;
+  return{x:cx()+p.orbitR*zoom*Math.cos(angle),y:cy()+p.orbitR*zoom*Math.sin(angle)*squash()};
+}
+function moonPos(p,m,pPos,t,planetR){
+  const dist=planetR*m.distFactor+planetR+6;
+  const angle=(p.angle*3+m.name.length)+t/(m.period||1)*0.6;
+  return{x:pPos.x+dist*Math.cos(angle),y:pPos.y+dist*Math.sin(angle)*(viewMode==='top'?1:0.5),dist};
+}
+
+function lighten(hex){const r=parseInt(hex.slice(1,3),16),g=parseInt(hex.slice(3,5),16),b=parseInt(hex.slice(5,7),16);return`rgb(${Math.min(255,r+80)},${Math.min(255,g+80)},${Math.min(255,b+80)})`}
+function darken(hex){const r=parseInt(hex.slice(1,3),16),g=parseInt(hex.slice(3,5),16),b=parseInt(hex.slice(5,7),16);return`rgb(${Math.max(0,r-60)},${Math.max(0,g-60)},${Math.max(0,b-60)})`}
+
+// ================================================================
+//  STARS + NEBULA
+// ================================================================
+if(!window._stars){
+  window._stars=[];
+  // 3 tiers: distant tiny, mid, bright — gives real depth
+  for(let i=0;i<1200;i++){
+    const tier=i<700?0:i<1000?1:2;
+    const rMin=[.15,.3,.6][tier], rMax=[.5,.9,1.8][tier];
+    const aMin=[.08,.15,.3][tier], aMax=[.35,.55,.9][tier];
+    window._stars.push({
+      x:Math.random()*6000-3000, y:Math.random()*6000-3000,
+      r:Math.random()*(rMax-rMin)+rMin,
+      a:Math.random()*(aMax-aMin)+aMin,
+      tw:Math.random()*Math.PI*2, sp:Math.random()*.5+.2,
+      // slight color tint: blue-white, white, warm
+      hue: Math.random()>.75 ? [200,210,255] : Math.random()>.4 ? [255,255,255] : [255,240,200]
+    });
+  }
+  window._dust=[];
+  // richer nebula clouds — multiple color regions
+  const dustColors=[
+    '0,200,255','20,160,255','80,80,255','0,255,180','180,100,255','255,120,60'
+  ];
+  for(let i=0;i<220;i++){
+    const col=dustColors[Math.floor(Math.random()*dustColors.length)];
+    window._dust.push({
+      x:Math.random()*7000-3500, y:Math.random()*7000-3500,
+      r:Math.random()*160+30, a:Math.random()*.028+.003, hue:col
+    });
+  }
+}
+function drawStars(){
+  const t=Date.now()/1000;
+  // Deep space vignette (darkens edges)
+  if(darkMode){
+    const vig=ctx.createRadialGradient(cx(),cy(),0,cx(),cy(),Math.max(canvas.width,canvas.height)*.65);
+    vig.addColorStop(0,'rgba(0,0,0,0)');
+    vig.addColorStop(.55,'rgba(0,0,0,0)');
+    vig.addColorStop(1,'rgba(0,0,4,0.82)');
+    ctx.fillStyle=vig;ctx.fillRect(0,0,canvas.width,canvas.height);
+    // Nebula clouds
+    window._dust.forEach(d=>{
+      const pulse=.5+.5*Math.sin(t*.08+d.x*.001);
+      ctx.beginPath();ctx.arc(d.x+cx(),d.y+cy(),d.r*(1+pulse*.12),0,Math.PI*2);
+      ctx.fillStyle=`rgba(${d.hue},${d.a*(0.6+0.4*pulse)})`;ctx.fill();
+    });
+  }
+  // Stars with per-star color tint
+  window._stars.forEach(s=>{
+    const a=s.a*(.65+.35*Math.sin(t*s.sp+s.tw));
+    const [r,g,b]=s.hue||[255,255,255];
+    ctx.beginPath();ctx.arc(s.x+cx(),s.y+cy(),s.r,0,Math.PI*2);
+    ctx.fillStyle=`rgba(${r},${g},${b},${a*(darkMode?1:.25)})`;ctx.fill();
+    // tiny cross-glare on brighter stars
+    if(s.r>1.2&&darkMode){
+      ctx.strokeStyle=`rgba(${r},${g},${b},${a*.3})`;ctx.lineWidth=.5;
+      ctx.beginPath();ctx.moveTo(s.x+cx()-s.r*2.5,s.y+cy());ctx.lineTo(s.x+cx()+s.r*2.5,s.y+cy());
+      ctx.moveTo(s.x+cx(),s.y+cy()-s.r*2.5);ctx.lineTo(s.x+cx(),s.y+cy()+s.r*2.5);
+      ctx.stroke();
+    }
+  });
+}
+
+// ================================================================
+//  SOLAR WIND PARTICLES
+// ================================================================
+const WIND_PARTICLES = [];
+for(let i=0;i<120;i++){
+  const ang=Math.random()*Math.PI*2;
+  const speed2=Math.random()*1.2+0.4;
+  WIND_PARTICLES.push({ang,speed:speed2,dist:Math.random()*200+40,alpha:Math.random()*.5+.1,size:Math.random()*1.2+.4});
+}
+function drawSolarWind(){
+  windCtx.clearRect(0,0,windCanvas.width,windCanvas.height);
+  if(viewMode==='ir'||viewMode==='3d')return;
+  const sunPos=planetPos(PLANETS[0],time);
+  WIND_PARTICLES.forEach(p=>{
+    p.dist+=p.speed*(paused?0:1)*speed;
+    if(p.dist>Math.max(canvas.width,canvas.height)*1.2){p.dist=Math.random()*40+20;p.ang=Math.random()*Math.PI*2;}
+    const x=sunPos.x+p.dist*Math.cos(p.ang);
+    const y=sunPos.y+p.dist*Math.sin(p.ang)*(viewMode==='top'?1:.4);
+    const fade=Math.max(0,1-p.dist/400);
+    windCtx.beginPath();
+    windCtx.arc(x,y,p.size,0,Math.PI*2);
+    windCtx.fillStyle=`rgba(255,160,40,${p.alpha*fade*.3})`;
+    windCtx.fill();
+  });
+}
+
+// ================================================================
+//  DRAW: NORMAL MODE
+// ================================================================
+function drawSun(pos,r){
+  const t=Date.now()/1000;
+  const cx2=pos.x,cy2=pos.y;
+  // corona layers
+  [2.8,1.9,1.4].forEach((scale,i)=>{
+    const cg=ctx.createRadialGradient(cx2,cy2,r*.5,cx2,cy2,r*scale);
+    cg.addColorStop(0,`rgba(255,${140-i*20},0,${.18-.04*i})`);
+    cg.addColorStop(1,'rgba(0,0,0,0)');
+    ctx.beginPath();ctx.arc(cx2,cy2,r*scale,0,Math.PI*2);ctx.fillStyle=cg;ctx.fill();
+  });
+  ctx.beginPath();ctx.arc(cx2,cy2,r,0,Math.PI*2);ctx.fillStyle='#ff8c00';ctx.fill();
+  // sunspots
+  ctx.save();ctx.beginPath();ctx.arc(cx2,cy2,r,0,Math.PI*2);ctx.clip();
+  for(let s=0;s<7;s++){
+    const sx=cx2+Math.sin(s*137.5+t*.05)*r*.6,sy=cy2+Math.cos(s*137.5+t*.05)*r*.5;
+    const sr=r*(.10+.05*Math.sin(t*.6+s));
+    ctx.beginPath();ctx.arc(sx,sy,sr,0,Math.PI*2);ctx.fillStyle='rgba(180,70,0,.35)';ctx.fill();
+  }
+  const sh=ctx.createRadialGradient(cx2-r*.3,cy2-r*.3,r*.1,cx2,cy2,r*1.1);
+  sh.addColorStop(0,'rgba(255,180,80,.25)');sh.addColorStop(1,'rgba(150,60,0,.2)');
+  ctx.fillStyle=sh;ctx.fillRect(cx2-r,cy2-r,r*2,r*2);
+  ctx.restore();
+  ctx.beginPath();ctx.arc(cx2,cy2,r,0,Math.PI*2);ctx.strokeStyle='rgba(255,150,40,.5)';ctx.lineWidth=1.5;ctx.stroke();
+}
+
+function drawPlanet(p,pos,r,hov,sel){
+  if(hov||sel){
+    const g=ctx.createRadialGradient(pos.x,pos.y,r*.5,pos.x,pos.y,r*2.8);
+    g.addColorStop(0,p.glow+'44');g.addColorStop(1,'rgba(0,0,0,0)');
+    ctx.beginPath();ctx.arc(pos.x,pos.y,r*2.8,0,Math.PI*2);ctx.fillStyle=g;ctx.fill();
+  }
+  if(sel){
+    ctx.beginPath();ctx.arc(pos.x,pos.y,r+6,0,Math.PI*2);
+    ctx.strokeStyle=p.color+'99';ctx.lineWidth=1.5;ctx.setLineDash([4,4]);ctx.stroke();ctx.setLineDash([]);
+  }
+  const grad=ctx.createRadialGradient(pos.x-r*.3,pos.y-r*.3,0,pos.x,pos.y,r);
+  grad.addColorStop(0,lighten(p.color));grad.addColorStop(.6,p.color);grad.addColorStop(1,darken(p.color));
+  ctx.beginPath();ctx.arc(pos.x,pos.y,r,0,Math.PI*2);ctx.fillStyle=grad;ctx.fill();
+
+  if(p.id==='saturn'){
+    ctx.save();ctx.translate(pos.x,pos.y);ctx.scale(1,viewMode==='top'?.55:.3);
+    const rg=ctx.createRadialGradient(0,0,r*1.2,0,0,r*2.3);
+    rg.addColorStop(0,'rgba(232,213,163,.75)');rg.addColorStop(.5,'rgba(200,180,120,.45)');rg.addColorStop(1,'rgba(232,213,163,0)');
+    ctx.beginPath();ctx.ellipse(0,0,r*2.3,r*2.3,0,0,Math.PI*2);ctx.fillStyle=rg;ctx.fill();
+    ctx.restore();
+  }
+  if(p.id==='uranus'&&zoom>.7){
+    ctx.save();ctx.translate(pos.x,pos.y);ctx.rotate(1.71);ctx.scale(1,.2);
+    ctx.beginPath();ctx.ellipse(0,0,r*1.8,r*1.8,0,0,Math.PI*2);
+    ctx.strokeStyle='rgba(96,192,216,.3)';ctx.lineWidth=1.5;ctx.stroke();
+    ctx.restore();
+  }
+  const textColor=darkMode?'rgba(232,241,255,.88)':'rgba(10,20,40,.85)';
+  ctx.fillStyle=textColor;ctx.font=`500 ${Math.max(10,Math.min(13,r*1.1))}px Space Grotesk`;ctx.textAlign='center';
+  ctx.fillText(p.name,pos.x,pos.y+r+14);
+  if(r>6){ctx.fillStyle=darkMode?'rgba(138,168,204,.6)':'rgba(80,100,140,.6)';ctx.font='400 8px Space Mono';ctx.fillText(`${p.au}UA`,pos.x,pos.y+r+24);}
+}
+
+function drawMoon(m,pos,r,hov){
+  if(hov){const g=ctx.createRadialGradient(pos.x,pos.y,r*.5,pos.x,pos.y,r*2.5);g.addColorStop(0,m.color+'55');g.addColorStop(1,'rgba(0,0,0,0)');ctx.beginPath();ctx.arc(pos.x,pos.y,r*2.5,0,Math.PI*2);ctx.fillStyle=g;ctx.fill();}
+  const g=ctx.createRadialGradient(pos.x-r*.3,pos.y-r*.3,0,pos.x,pos.y,r);
+  g.addColorStop(0,lighten(m.color));g.addColorStop(.6,m.color);g.addColorStop(1,darken(m.color));
+  ctx.beginPath();ctx.arc(pos.x,pos.y,r,0,Math.PI*2);ctx.fillStyle=g;ctx.fill();
+  if(zoom>1.2||r>3){ctx.fillStyle=darkMode?'rgba(232,241,255,.6)':'rgba(10,20,40,.7)';ctx.font=`400 ${Math.max(8,Math.min(10,r+6))}px Space Grotesk`;ctx.textAlign='center';ctx.fillText(m.name,pos.x,pos.y+r+11);}
+}
+
+// ================================================================
+//  DRAW: IR MODE
+// ================================================================
+function drawSunIR(pos,r){
+  const cx2=pos.x,cy2=pos.y,t=Date.now()/1000;
+  const pwr=irPower(5778);
+  // massive corona — represents total irradiated power
+  [5,3.5,2.2].forEach((scale,i)=>{
+    const col=irColor(5778-i*1200);
+    const cg=ctx.createRadialGradient(cx2,cy2,r*.4,cx2,cy2,r*scale);
+    cg.addColorStop(0,col.rgba(.35-i*.08));cg.addColorStop(.4,col.rgba(.1-i*.02));cg.addColorStop(1,col.rgba(0));
+    ctx.beginPath();ctx.arc(cx2,cy2,r*scale,0,Math.PI*2);ctx.fillStyle=cg;ctx.fill();
+  });
+  const body=ctx.createRadialGradient(cx2-r*.2,cy2-r*.2,0,cx2,cy2,r);
+  body.addColorStop(0,irColor(5800).rgba(1));body.addColorStop(.5,irColor(5500).rgba(1));
+  body.addColorStop(.85,irColor(4800).rgba(1));body.addColorStop(1,irColor(4200).rgba(1));
+  ctx.beginPath();ctx.arc(cx2,cy2,r,0,Math.PI*2);ctx.fillStyle=body;ctx.fill();
+  ctx.save();ctx.beginPath();ctx.arc(cx2,cy2,r,0,Math.PI*2);ctx.clip();
+  for(let s=0;s<6;s++){
+    const sx=cx2+Math.sin(s*137.5+t*.04)*r*.6,sy=cy2+Math.cos(s*137.5+t*.04)*r*.5,sr=r*(.08+.04*Math.sin(t*.5+s));
+    ctx.beginPath();ctx.arc(sx,sy,sr,0,Math.PI*2);ctx.fillStyle=irColor(3800).rgba(.65);ctx.fill();
+  }
+  ctx.restore();
+  ctx.fillStyle='#fff';ctx.font=`700 ${Math.max(10,Math.min(14,r*.9))}px Space Grotesk`;ctx.textAlign='center';
+  ctx.fillText('Sol',cx2,cy2+r+14);
+  ctx.font='400 8px Space Mono';ctx.fillStyle='rgba(255,240,200,.8)';ctx.fillText('5.778 K',cx2,cy2+r+24);
+}
+
+function drawPlanetIR(p,pos,r,hov,sel){
+  const ir=IR_DATA[p.id];if(!ir)return;
+  const col=irColor(ir.tempK);
+  const pwr=irPower(ir.tempK);
+  const t=Date.now()/1000;
+  const pulse=.75+.25*Math.sin(t*(0.4+pwr*2));
+  // halo scaled by Stefan-Boltzmann power
+  const haloR=r*(1.6+pwr*12)*(hov||sel?1.35:1);
+  const hg=ctx.createRadialGradient(pos.x,pos.y,r*.5,pos.x,pos.y,haloR);
+  hg.addColorStop(0,col.rgba(.55*pulse));hg.addColorStop(.35,col.rgba(.18*pulse));hg.addColorStop(1,col.rgba(0));
+  ctx.beginPath();ctx.arc(pos.x,pos.y,haloR,0,Math.PI*2);ctx.fillStyle=hg;ctx.fill();
+  // body with limb darkening (cooler at edges)
+  const body=ctx.createRadialGradient(pos.x-r*.25,pos.y-r*.25,0,pos.x,pos.y,r);
+  body.addColorStop(0,irColor(Math.min(ir.tempK*1.15,5800)).rgba(1));
+  body.addColorStop(.5,irColor(ir.tempK).rgba(1));
+  body.addColorStop(.85,irColor(ir.tempK*.75).rgba(1));
+  body.addColorStop(1,irColor(ir.tempK*.5).rgba(1));
+  ctx.beginPath();ctx.arc(pos.x,pos.y,r,0,Math.PI*2);ctx.fillStyle=body;ctx.fill();
+  if(sel){
+    ctx.beginPath();ctx.arc(pos.x,pos.y,r+5,0,Math.PI*2);
+    ctx.strokeStyle=col.css;ctx.lineWidth=1.5;ctx.setLineDash([4,4]);ctx.stroke();ctx.setLineDash([]);
+  }
+  // Saturn rings in IR
+  if(p.id==='saturn'){
+    ctx.save();ctx.translate(pos.x,pos.y);ctx.scale(1,viewMode==='top'?.55:.3);
+    const rc=irColor(80);
+    const rg=ctx.createRadialGradient(0,0,r*1.2,0,0,r*2.3);
+    rg.addColorStop(0,rc.rgba(.7));rg.addColorStop(.5,rc.rgba(.35));rg.addColorStop(1,rc.rgba(0));
+    ctx.beginPath();ctx.ellipse(0,0,r*2.3,r*2.3,0,0,Math.PI*2);ctx.fillStyle=rg;ctx.fill();
+    ctx.restore();
+  }
+  ctx.fillStyle=col.rgba(.9);ctx.font=`500 ${Math.max(9,Math.min(12,r))}px Space Grotesk`;ctx.textAlign='center';
+  ctx.fillText(p.name,pos.x,pos.y+r+13);
+  ctx.font='400 8px Space Mono';ctx.fillStyle=col.rgba(.7);
+  ctx.fillText(ir.label,pos.x,pos.y+r+23);
+}
+
+function drawMoonIR(m,pos,r){
+  const col=irColor(140);
+  const g=ctx.createRadialGradient(pos.x-r*.2,pos.y-r*.2,0,pos.x,pos.y,r);
+  g.addColorStop(0,irColor(154).rgba(1));g.addColorStop(1,irColor(98).rgba(1));
+  ctx.beginPath();ctx.arc(pos.x,pos.y,r,0,Math.PI*2);ctx.fillStyle=g;ctx.fill();
+  if(zoom>1.2||r>3){ctx.fillStyle=col.rgba(.65);ctx.font=`400 ${Math.max(8,Math.min(10,r+6))}px Space Grotesk`;ctx.textAlign='center';ctx.fillText(m.name,pos.x,pos.y+r+11);}
+}
+
+// ================================================================
+//  MAIN DRAW LOOP
+// ================================================================
+function draw(){
+  if(viewMode==='3d')return;
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  const isIR=viewMode==='ir';
+
+  if(isIR){
+    ctx.fillStyle='#000000';ctx.fillRect(0,0,canvas.width,canvas.height);
+    // Vignette
+    const vig=ctx.createRadialGradient(cx(),cy(),0,cx(),cy(),Math.max(canvas.width,canvas.height)*.7);
+    vig.addColorStop(0,'rgba(0,0,0,0)');vig.addColorStop(1,'rgba(0,0,0,.7)');
+    ctx.fillStyle=vig;ctx.fillRect(0,0,canvas.width,canvas.height);
+  } else if(darkMode){
+    ctx.fillStyle='#000508';ctx.fillRect(0,0,canvas.width,canvas.height);
+    const nb=ctx.createRadialGradient(cx(),cy(),0,cx(),cy(),Math.max(canvas.width,canvas.height)*.7);
+    nb.addColorStop(0,'rgba(0,180,255,.025)');nb.addColorStop(.35,'rgba(40,20,120,.018)');nb.addColorStop(1,'rgba(0,0,0,0)');
+    ctx.fillStyle=nb;ctx.fillRect(0,0,canvas.width,canvas.height);
+  } else {
+    const bg=ctx.createLinearGradient(0,0,0,canvas.height);
+    bg.addColorStop(0,'#e8eef8');bg.addColorStop(1,'#d8e2f4');
+    ctx.fillStyle=bg;ctx.fillRect(0,0,canvas.width,canvas.height);
+  }
+  if(!isIR)drawStars();
+
+  // Orbit paths — double-pass for glow effect
+  PLANETS.forEach(p=>{
+    if(p.orbitR===0)return;
+    const orb=p.orbitR*zoom,sq=squash();
+    if(!isIR && darkMode){
+      // Outer soft glow pass
+      ctx.save();ctx.translate(cx(),cy());ctx.scale(1,sq);ctx.beginPath();
+      ctx.ellipse(0,0,orb,orb,0,0,Math.PI*2);
+      ctx.strokeStyle=p.color+'18';
+      ctx.lineWidth=3.5/zoom;
+      ctx.stroke();ctx.restore();
+    }
+    ctx.save();ctx.translate(cx(),cy());ctx.scale(1,sq);ctx.beginPath();
+    ctx.ellipse(0,0,orb,orb,0,0,Math.PI*2);
+    const oa=isIR?.08:darkMode?.22:.22;
+    ctx.strokeStyle=isIR?irColor(IR_DATA[p.id]?.tempK||200).rgba(oa):(p.color+Math.round(oa*255).toString(16).padStart(2,'0'));
+    ctx.lineWidth=(isIR?.5:.7)/zoom;
+    if(!isIR)ctx.setLineDash([3/zoom,7/zoom]);
+    ctx.stroke();ctx.setLineDash([]);ctx.restore();
+  });
+
+  // Planets
+  PLANETS.forEach(p=>{
+    const pos=planetPos(p,time);
+    const r=p.radius*Math.max(.5,Math.min(2,zoom));
+    // Moon orbits
+    if(p.moons&&p.moons.length&&zoom>.8){
+      p.moons.forEach(m=>{
+        const mp=moonPos(p,m,pos,time,r);
+        ctx.save();ctx.translate(pos.x,pos.y);ctx.scale(1,viewMode==='top'?1:.5);
+        ctx.beginPath();ctx.arc(0,0,mp.dist,0,Math.PI*2);
+        ctx.strokeStyle=darkMode?'rgba(255,255,255,.07)':'rgba(10,20,40,.09)';
+        ctx.lineWidth=.5;ctx.stroke();ctx.restore();
+        const mr=Math.max(1.2,r*m.radiusFactor);
+        const mhov=hoveredPlanet?._moonOf===p.id&&hoveredPlanet?.name===m.name;
+        isIR?drawMoonIR(m,mp,mr):drawMoon(m,mp,mr,mhov);
+      });
+    }
+    if(p.id==='sun'){
+      isIR?drawSunIR(pos,r):drawSun(pos,r);
+    } else {
+      isIR?drawPlanetIR(p,pos,r,hoveredPlanet?.id===p.id,selectedPlanet?.id===p.id):drawPlanet(p,pos,r,hoveredPlanet?.id===p.id,selectedPlanet?.id===p.id);
+    }
+  });
+
+  // HUD overlay in IR mode: IR crosshair on hovered
+  if(isIR&&hoveredPlanet&&!hoveredPlanet.isMoon){
+    const pos=planetPos(hoveredPlanet,time);
+    const r=hoveredPlanet.radius*Math.max(.5,Math.min(2,zoom));
+    const col=irColor(IR_DATA[hoveredPlanet.id]?.tempK||200);
+    ctx.strokeStyle=col.rgba(.6);ctx.lineWidth=.8;ctx.setLineDash([2,3]);
+    [[1,0],[-1,0],[0,1],[0,-1]].forEach(([dx,dy])=>{
+      ctx.beginPath();ctx.moveTo(pos.x+dx*(r+8),pos.y+dy*(r+8));ctx.lineTo(pos.x+dx*(r+20),pos.y+dy*(r+20));ctx.stroke();
+    });
+    ctx.setLineDash([]);
+  }
+
+  // Telemetry update
+  const yrs=time*.01;
+  const d=Math.floor(yrs*365.25),h=Math.floor((yrs*365.25-d)*24),m2=Math.floor(((yrs*365.25-d)*24-h)*60);
+  document.getElementById('sim-time').textContent=`${String(d).padStart(5,'0')}d ${String(h).padStart(2,'0')}:${String(m2).padStart(2,'0')}`;
+  document.getElementById('telem-zoom').textContent=zoom.toFixed(2)+'×';
+  document.getElementById('zoom-val').textContent=zoom.toFixed(2)+'×';
+
+  drawMinimap();
+  drawSolarWind();
+}
+
+// ================================================================
+//  MINI MAP
+// ================================================================
+const mmCanvas=document.getElementById('minimap-canvas');
+const mmCtx=mmCanvas.getContext('2d');
+function drawMinimap(){
+  mmCtx.clearRect(0,0,100,100);
+  mmCtx.fillStyle=darkMode?'#050c1a':'#d8e2f4';mmCtx.fillRect(0,0,100,100);
+  const scale=100/700;
+  PLANETS.forEach(p=>{
+    if(p.orbitR>0){
+      mmCtx.beginPath();
+      mmCtx.ellipse(50,50,p.orbitR*scale,p.orbitR*scale*.38,0,0,Math.PI*2);
+      mmCtx.strokeStyle=p.color+'44';mmCtx.lineWidth=.5;mmCtx.stroke();
+    }
+    const pos=planetPos(p,time);
+    const mx=(pos.x-cx())*scale+50,my=(pos.y-cy())*scale+50;
+    if(mx>0&&mx<100&&my>0&&my<100){
+      const mr=Math.max(1.5,p.radius*.12);
+      mmCtx.beginPath();mmCtx.arc(mx,my,mr,0,Math.PI*2);
+      mmCtx.fillStyle=p.color;mmCtx.fill();
+    }
+  });
+  // viewport indicator
+  const vpW=canvas.width/zoom*scale,vpH=canvas.height/zoom*scale;
+  const vpX=50-panX*scale-vpW/2,vpY=50-panY*scale-vpH/2;
+  mmCtx.strokeStyle='rgba(0,200,255,.4)';mmCtx.lineWidth=1;
+  mmCtx.strokeRect(Math.max(0,vpX),Math.max(0,vpY),Math.min(100,vpW),Math.min(100,vpH));
+}
+
+// ================================================================
+//  IR OVERLAY PANEL
+// ================================================================
+function buildIROverlay(){
+  const list=document.getElementById('ir-planet-list');
+  list.innerHTML='';
+  const sorted=[...PLANETS].sort((a,b)=>(IR_DATA[b.id]?.tempK||0)-(IR_DATA[a.id]?.tempK||0));
+  sorted.forEach(p=>{
+    const ir=IR_DATA[p.id];if(!ir)return;
+    const pwr=irPower(ir.tempK);
+    const col=irColor(ir.tempK);
+    const pct=Math.max(2,(Math.log(ir.tempK/50)/Math.log(5800/50))*100).toFixed(1);
+    const row=document.createElement('div');row.className='ir-planet-row';
+    row.innerHTML=`
+      <div class="ipr-name">${p.name}</div>
+      <div class="ipr-bar-wrap"><div class="ipr-bar" style="width:${pct}%;background:${col.css}"></div></div>
+      <div class="ipr-temp" style="color:${col.css}">${ir.tempK}K</div>
+    `;
+    list.appendChild(row);
+  });
+}
+
+// ================================================================
+//  3D MODE — Three.js
+// ================================================================
+let threeScene,threeCamera,threeRenderer,threePlanets=[],threeIsDown=false,threeLastMouse={x:0,y:0},threeTheta=.4,threePhi=1.1,threeRadius=600,threeTime=0;
+const threeDiv=document.getElementById('three-canvas');
+function hexToThree(hex){return parseInt(hex.replace('#',''),16)}
+function initThree(){
+  if(threeRenderer)return;
+  threeScene=new THREE.Scene();
+  threeScene.background = new THREE.Color(0x000204);
+  threeCamera=new THREE.PerspectiveCamera(60,window.innerWidth/window.innerHeight,.1,100000);
+  updateThreeCam();
+  threeRenderer=new THREE.WebGLRenderer({antialias:true,alpha:false});
+  threeRenderer.setSize(window.innerWidth,window.innerHeight);
+  threeRenderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
+  threeRenderer.setClearColor(0x000204,1);
+  threeDiv.appendChild(threeRenderer.domElement);
+  threeDiv.style.pointerEvents='auto';
+  const sg=new THREE.BufferGeometry(),sv=[];
+  // Multi-tier star field for 3D: distant + near layer
+  for(let i=0;i<12000;i++){
+    const r=i<9000?(8000+Math.random()*6000):(2000+Math.random()*6000);
+    const t2=Math.random()*Math.PI*2,p2=Math.acos(2*Math.random()-1);
+    sv.push(r*Math.sin(p2)*Math.cos(t2),r*Math.sin(p2)*Math.sin(t2),r*Math.cos(p2));
+  }
+  sg.setAttribute('position',new THREE.Float32BufferAttribute(sv,3));
+  // Two star point layers — sizes differ for depth
+  threeScene.add(new THREE.Points(sg,new THREE.PointsMaterial({color:0xd8e8ff,size:2.0,sizeAttenuation:true,transparent:true,opacity:.85})));
+  // Faint blue-shifted distant stars
+  const sg2=new THREE.BufferGeometry(),sv2=[];
+  for(let i=0;i<4000;i++){const r=14000+Math.random()*8000,t2=Math.random()*Math.PI*2,p2=Math.acos(2*Math.random()-1);sv2.push(r*Math.sin(p2)*Math.cos(t2),r*Math.sin(p2)*Math.sin(t2),r*Math.cos(p2));}
+  sg2.setAttribute('position',new THREE.Float32BufferAttribute(sv2,3));
+  threeScene.add(new THREE.Points(sg2,new THREE.PointsMaterial({color:0x8899ff,size:1.2,sizeAttenuation:true,transparent:true,opacity:.5})));
+  // Nebula haze sprites
+  const nebulaColors=[0x001840,0x050028,0x001a10,0x180010];
+  for(let i=0;i<6;i++){
+    const nTex=createNebulaTex(nebulaColors[i%nebulaColors.length]);
+    const nSpr=new THREE.Sprite(new THREE.SpriteMaterial({map:nTex,transparent:true,opacity:.18+Math.random()*.12,blending:THREE.AdditiveBlending,depthWrite:false}));
+    const scl=3000+Math.random()*2000;
+    nSpr.scale.set(scl,scl,1);
+    nSpr.position.set((Math.random()-.5)*5000,(Math.random()-.5)*2000,(Math.random()-.5)*5000);
+    threeScene.add(nSpr);
+  }
+  const sunL=new THREE.PointLight(0xffeebb,4.0,6000,.4);threeScene.add(sunL);
+  threeScene.add(new THREE.AmbientLight(0x050815,.6));
+  const sunM=new THREE.Mesh(new THREE.SphereGeometry(38,32,32),new THREE.MeshStandardMaterial({color:0xff8c00,emissive:0xff6600,emissiveIntensity:1.2,roughness:.8}));
+  threeScene.add(sunM);
+  const gt=createGlowTex();
+  const gs=new THREE.Sprite(new THREE.SpriteMaterial({map:gt,color:0xff8800,transparent:true,opacity:.5,blending:THREE.AdditiveBlending,depthWrite:false}));
+  gs.scale.set(200,200,1);threeScene.add(gs);
+  threePlanets=[];
+  PLANETS.forEach(p=>{
+    if(p.id==='sun')return;
+    const grp=new THREE.Group();threeScene.add(grp);
+    const om=new THREE.Mesh(new THREE.TorusGeometry(p.orbitR,.4,2,128),new THREE.MeshBasicMaterial({color:hexToThree(p.color),transparent:true,opacity:.18,side:THREE.DoubleSide}));
+    om.rotation.x=Math.PI/2;threeScene.add(om);
+    const pm=new THREE.Mesh(new THREE.SphereGeometry(Math.max(3,p.radius),28,28),new THREE.MeshStandardMaterial({color:hexToThree(p.color),roughness:.75,metalness:.02}));
+    grp.add(pm);
+    const tilts={earth:.41,mars:.44,saturn:.47,uranus:1.71,neptune:.49,jupiter:.05};
+    grp.rotation.z=tilts[p.id]||0;
+    if(p.id==='saturn'){
+      const ri=p.radius*1.3,ro=p.radius*2.3;
+      const rg=new THREE.RingGeometry(ri,ro,64);
+      const rv=rg.attributes.position;const uv=rg.attributes.uv;const v3=new THREE.Vector3();
+      for(let i=0;i<rv.count;i++){v3.fromBufferAttribute(rv,i);uv.setXY(i,(v3.length()-ri)/(ro-ri),0);}
+      grp.add(new THREE.Mesh(rg,new THREE.MeshBasicMaterial({color:0xe8d5a3,side:THREE.DoubleSide,transparent:true,opacity:.55})));
+    }
+    if(p.id==='uranus'){
+      const ur=new THREE.RingGeometry(p.radius*1.4,p.radius*1.8,64);
+      const um=new THREE.Mesh(ur,new THREE.MeshBasicMaterial({color:0x7ec8e3,side:THREE.DoubleSide,transparent:true,opacity:.25}));
+      um.rotation.x=Math.PI/2;grp.add(um);
+    }
+    const moons3=[];
+    (p.moons||[]).forEach(m=>{
+      const mr=Math.max(1.5,p.radius*m.radiusFactor);
+      const mm2=new THREE.Mesh(new THREE.SphereGeometry(mr,12,12),new THREE.MeshStandardMaterial({color:hexToThree(m.color),roughness:.8}));
+      threeScene.add(mm2);moons3.push({mesh:mm2,data:m,planet:p});
+    });
+    threePlanets.push({mesh:pm,group:grp,data:p,moons:moons3});
+  });
+  threeDiv.addEventListener('mousedown',e=>{threeIsDown=true;threeLastMouse={x:e.clientX,y:e.clientY}});
+  threeDiv.addEventListener('mousemove',e=>{if(threeIsDown){threeTheta-=(e.clientX-threeLastMouse.x)*.005;threePhi=Math.max(.1,Math.min(Math.PI-.1,threePhi+(e.clientY-threeLastMouse.y)*.005));threeLastMouse={x:e.clientX,y:e.clientY};updateThreeCam();}});
+  threeDiv.addEventListener('mouseup',()=>threeIsDown=false);
+  threeDiv.addEventListener('wheel',e=>{e.preventDefault();threeRadius=Math.max(80,Math.min(3000,threeRadius+e.deltaY*.5));updateThreeCam();},{passive:false});
+  let lpd=0;
+  threeDiv.addEventListener('touchstart',e=>{if(e.touches.length===1){threeIsDown=true;threeLastMouse={x:e.touches[0].clientX,y:e.touches[0].clientY};}else if(e.touches.length===2){lpd=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);}},{passive:true});
+  threeDiv.addEventListener('touchmove',e=>{if(e.touches.length===1&&threeIsDown){threeTheta-=(e.touches[0].clientX-threeLastMouse.x)*.005;threePhi=Math.max(.1,Math.min(Math.PI-.1,threePhi+(e.touches[0].clientY-threeLastMouse.y)*.005));threeLastMouse={x:e.touches[0].clientX,y:e.touches[0].clientY};updateThreeCam();}else if(e.touches.length===2){const d=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);threeRadius=Math.max(80,Math.min(3000,threeRadius*(lpd/d)));lpd=d;updateThreeCam();}},{passive:true});
+  threeDiv.addEventListener('touchend',()=>threeIsDown=false,{passive:true});
+}
+function createGlowTex(){const c=document.createElement('canvas');c.width=c.height=256;const cx2=c.getContext('2d');const g=cx2.createRadialGradient(128,128,0,128,128,128);g.addColorStop(0,'rgba(255,200,80,.8)');g.addColorStop(.3,'rgba(255,140,0,.4)');g.addColorStop(1,'rgba(0,0,0,0)');cx2.fillStyle=g;cx2.fillRect(0,0,256,256);return new THREE.CanvasTexture(c);}
+function createNebulaTex(hexColor){
+  const c=document.createElement('canvas');c.width=c.height=256;const cx2=c.getContext('2d');
+  const r=(hexColor>>16)&0xff,g=(hexColor>>8)&0xff,b=hexColor&0xff;
+  const grd=cx2.createRadialGradient(128,128,0,128,128,128);
+  grd.addColorStop(0,`rgba(${r},${g},${b},0.9)`);
+  grd.addColorStop(.5,`rgba(${r},${g},${b},0.3)`);
+  grd.addColorStop(1,'rgba(0,0,0,0)');
+  cx2.fillStyle=grd;cx2.fillRect(0,0,256,256);
+  return new THREE.CanvasTexture(c);
+}
+function updateThreeCam(){if(!threeCamera)return;const x=threeRadius*Math.sin(threePhi)*Math.cos(threeTheta),y=threeRadius*Math.cos(threePhi),z=threeRadius*Math.sin(threePhi)*Math.sin(threeTheta);threeCamera.position.set(x,y,z);threeCamera.lookAt(0,0,0);}
+function animateThree(){
+  if(viewMode!=='3d')return;
+  requestAnimationFrame(animateThree);
+  if(!paused)threeTime+=.016*speed;
+  threePlanets.forEach(({mesh,group,data,moons})=>{
+    const angle=data.angle+threeTime/(data.period||1)*.3;
+    const incl={mercury:.12,venus:.06,mars:.032,jupiter:.023,saturn:.043,uranus:.013,neptune:.031};
+    const yi=Math.sin(angle)*data.orbitR*(incl[data.id]||0);
+    group.position.set(data.orbitR*Math.cos(angle),yi,data.orbitR*Math.sin(angle));
+    const rs={mercury:.002,venus:.001,earth:.02,mars:.019,jupiter:.05,saturn:.045,uranus:.03,neptune:.032};
+    mesh.rotation.y+=(rs[data.id]||.015)*speed;
+    moons.forEach(({mesh:mm,data:m})=>{
+      const mr=Math.max(1.5,data.radius*m.radiusFactor),md=mr*m.distFactor*4+data.radius+8;
+      const ma=(data.angle*3+m.name.length)+threeTime/(m.period||1)*.6;
+      mm.position.set(group.position.x+md*Math.cos(ma),group.position.y+md*Math.sin(ma)*.3,group.position.z+md*Math.sin(ma));
+    });
+  });
+  threeRenderer.render(threeScene,threeCamera);
+}
+
+// ================================================================
+//  VORTEX MODE — Heliocentric motion through the galaxy
+//  Physics:
+//    • Sun apex velocity: ~220 km/s toward Hercules (RA 18h, Dec +30°)
+//    • Galactic rotation: ~230 km/s, period ~225–250 Myr
+//    • Each planet traces a 3D helix as the system moves through space
+//    • Trail length: ~2–3 orbital periods rendered as glowing tubes
+//
+//  In our scaled model: 1 AU ≈ orbital radius units
+//  Solar drift per Earth year ≈ 6.93 AU (220km/s × 1yr / 1AU)
+//  We scale this down visually so the helix pitch looks like the image
+// ================================================================
+let vxScene, vxCamera, vxRenderer, vxTime=0;
+let vxIsDown=false, vxLastMouse={x:0,y:0};
+let vxTheta=0.3, vxPhi=1.35, vxRadius=1200;
+let vxTrails=[], vxPlanetMeshes=[], vxSunTrailMesh=null;
+let vxFrameId=null;
+const VX_DIV = document.getElementById('vx-canvas');
+
+// How many "orbital years" of trail to show
+const VX_TRAIL_YEARS = 3.0;
+// Points per orbital period in trail geometry
+const VX_TRAIL_PTS = 120;
+// Scaled solar drift per Earth year (visual units)
+// Real: ~6.93 AU/yr → we compress to ≈ 220 units over the whole trail window
+const VX_DRIFT_PER_YEAR = 80; // visual units per Earth year
+
+function initVortex(){
+  if(vxRenderer) return; // already built
+
+  vxScene = new THREE.Scene();
+  vxCamera = new THREE.PerspectiveCamera(55, window.innerWidth/window.innerHeight, 0.1, 200000);
+  updateVxCamera();
+
+  vxRenderer = new THREE.WebGLRenderer({antialias:true, alpha:false});
+  vxRenderer.setSize(window.innerWidth, window.innerHeight);
+  vxRenderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  vxRenderer.setClearColor(0x000102, 1);
+  VX_DIV.appendChild(vxRenderer.domElement);
+  VX_DIV.style.pointerEvents = 'auto';
+
+  // ── Stars: multi-tier depth ──
+  const sGeo = new THREE.BufferGeometry();
+  const sVerts = [];
+  for(let i=0;i<14000;i++){
+    const r=i<10000?(12000+Math.random()*8000):(3000+Math.random()*8000);
+    const t2=Math.random()*Math.PI*2, p2=Math.acos(2*Math.random()-1);
+    sVerts.push(r*Math.sin(p2)*Math.cos(t2), r*Math.sin(p2)*Math.sin(t2), r*Math.cos(p2));
+  }
+  sGeo.setAttribute('position', new THREE.Float32BufferAttribute(sVerts, 3));
+  vxScene.add(new THREE.Points(sGeo, new THREE.PointsMaterial({color:0xc8d8ff,size:1.8,sizeAttenuation:true,transparent:true,opacity:.8})));
+  const sGeo2=new THREE.BufferGeometry(),sV2=[];
+  for(let i=0;i<3000;i++){const r=18000+Math.random()*6000,t2=Math.random()*Math.PI*2,p2=Math.acos(2*Math.random()-1);sV2.push(r*Math.sin(p2)*Math.cos(t2),r*Math.sin(p2)*Math.sin(t2),r*Math.cos(p2));}
+  sGeo2.setAttribute('position',new THREE.Float32BufferAttribute(sV2,3));
+  vxScene.add(new THREE.Points(sGeo2,new THREE.PointsMaterial({color:0x6677cc,size:1.0,sizeAttenuation:true,transparent:true,opacity:.45})));
+
+  // ── Milky Way dust band (faint plane) ──
+  const mwGeo = new THREE.BufferGeometry();
+  const mwV = [];
+  for(let i=0;i<4000;i++){
+    const ang=Math.random()*Math.PI*2, r2=3000+Math.random()*9000;
+    mwV.push(r2*Math.cos(ang), (Math.random()-.5)*400, r2*Math.sin(ang));
+  }
+  mwGeo.setAttribute('position', new THREE.Float32BufferAttribute(mwV,3));
+  vxScene.add(new THREE.Points(mwGeo, new THREE.PointsMaterial({color:0x4466aa,size:1.2,sizeAttenuation:true,transparent:true,opacity:.35})));
+
+  // ── Lighting ──
+  vxScene.add(new THREE.AmbientLight(0x060c1a, 0.5));
+  const sunL = new THREE.PointLight(0xffeebb, 3.5, 2000, 0.4);
+  sunL.position.set(0,0,0); // will follow sun in animate
+  vxScene.add(sunL);
+  vxScene.sunLight = sunL;
+
+  // ── Build planet helix trails ──
+  // Each planet's helix: combine orbital circle (XZ plane) + linear drift (Y axis, toward apex)
+  // Position at time t (Earth years):
+  //   x(t) = orbitR * cos(angle + t/period * 2π)
+  //   z(t) = orbitR * sin(angle + t/period * 2π)
+  //   y(t) = t * VX_DRIFT_PER_YEAR   (galactic drift)
+  // We render trail from t = -VX_TRAIL_YEARS to t = 0 (current)
+  // and the planet itself at t = 0 plus a short future ghost
+
+  vxTrails = [];
+  vxPlanetMeshes = [];
+
+  // Color palette for trails — distinct from planet color so helices pop
+  const TRAIL_COLORS = {
+    mercury: 0x8888cc, venus: 0xddaa44, earth: 0x44aaff, mars: 0xff5533,
+    jupiter: 0xffaa44, saturn: 0xeedd88, uranus: 0x44ddcc, neptune: 0x4466ff,
+  };
+
+  PLANETS.forEach(p=>{
+    if(p.id==='sun') return;
+
+    const numPts = Math.ceil(VX_TRAIL_PTS * VX_TRAIL_YEARS);
+    const positions = new Float32Array(numPts * 3);
+    const colors = new Float32Array(numPts * 3);
+    const col = new THREE.Color(TRAIL_COLORS[p.id] || 0x8899cc);
+
+    for(let i=0; i<numPts; i++){
+      const t2 = -VX_TRAIL_YEARS + (i / (numPts-1)) * VX_TRAIL_YEARS;
+      const angSpeed = 1 / (p.period || 1);
+      const ang = p.angle + t2 * angSpeed * Math.PI * 0.6;
+      // slight orbital inclination per planet (realistic)
+      const inclinations = {mercury:0.12, venus:0.06, earth:0.00, mars:0.032, jupiter:0.023, saturn:0.043, uranus:0.013, neptune:0.031};
+      const incl = inclinations[p.id] || 0;
+      const xv = p.orbitR * Math.cos(ang);
+      const yv = t2 * VX_DRIFT_PER_YEAR + Math.sin(ang) * p.orbitR * incl * 0.5;
+      const zv = p.orbitR * Math.sin(ang);
+      positions[i*3+0] = xv;
+      positions[i*3+1] = yv;
+      positions[i*3+2] = zv;
+      // Fade alpha from 0 (tail) to 1 (head)
+      const fade = i / (numPts-1);
+      colors[i*3+0] = col.r * fade;
+      colors[i*3+1] = col.g * fade;
+      colors[i*3+2] = col.b * fade;
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    const mat = new THREE.LineBasicMaterial({vertexColors:true, linewidth:1.5, transparent:true, opacity:0.85});
+    const line = new THREE.Line(geo, mat);
+    vxScene.add(line);
+    vxTrails.push({line, data:p, geo, positions, colors});
+
+    // Planet sphere at current position (head of trail)
+    const pr = Math.max(3, p.radius * 0.7);
+    const pMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(pr, 20, 20),
+      new THREE.MeshStandardMaterial({color: parseInt(p.color.replace('#',''), 16), emissive: parseInt(p.color.replace('#',''),16), emissiveIntensity:0.4, roughness:0.7})
+    );
+    // Saturn rings in vortex
+    if(p.id==='saturn'){
+      const ri=pr*1.3, ro=pr*2.2;
+      const rGeo = new THREE.RingGeometry(ri, ro, 48);
+      const rMat = new THREE.MeshBasicMaterial({color:0xe8d5a3, side:THREE.DoubleSide, transparent:true, opacity:0.5});
+      const rMesh = new THREE.Mesh(rGeo, rMat);
+      rMesh.rotation.x = 0.45;
+      pMesh.add(rMesh);
+    }
+    // Planet glow sprite
+    const glTex = createVxGlowTex(p.color);
+    const glSprite = new THREE.Sprite(new THREE.SpriteMaterial({map:glTex, transparent:true, opacity:0.6, blending:THREE.AdditiveBlending, depthWrite:false}));
+    glSprite.scale.set(pr*6, pr*6, 1);
+    pMesh.add(glSprite);
+
+    vxScene.add(pMesh);
+    vxPlanetMeshes.push({mesh:pMesh, data:p});
+  });
+
+  // ── Sun trail (the path the sun itself traces — nearly straight, slight galactic wobble) ──
+  const sunPts = 200;
+  const sunPos = new Float32Array(sunPts * 3);
+  for(let i=0; i<sunPts; i++){
+    const t2 = -VX_TRAIL_YEARS + (i/(sunPts-1)) * VX_TRAIL_YEARS;
+    // Galactic oscillation: Sun bobs up/down through galactic plane every ~33 Myr
+    // Scaled: tiny sine wave
+    sunPos[i*3+0] = Math.sin(t2 * 0.08) * 30;
+    sunPos[i*3+1] = t2 * VX_DRIFT_PER_YEAR;
+    sunPos[i*3+2] = Math.cos(t2 * 0.05) * 15;
+  }
+  const sunTGeo = new THREE.BufferGeometry();
+  sunTGeo.setAttribute('position', new THREE.BufferAttribute(sunPos, 3));
+  // Gradient: orange at head, fades to nothing
+  const sunColors = new Float32Array(sunPts * 3);
+  for(let i=0; i<sunPts; i++){
+    const f = i/(sunPts-1);
+    sunColors[i*3+0]=1.0*f; sunColors[i*3+1]=0.5*f; sunColors[i*3+2]=0.0;
+  }
+  sunTGeo.setAttribute('color', new THREE.BufferAttribute(sunColors, 3));
+  vxSunTrailMesh = new THREE.Line(sunTGeo, new THREE.LineBasicMaterial({vertexColors:true, linewidth:2, transparent:true, opacity:0.7}));
+  vxScene.add(vxSunTrailMesh);
+  vxScene.vxSunGeo = sunTGeo;
+
+  // Sun sphere
+  const sunMesh = new THREE.Mesh(
+    new THREE.SphereGeometry(38, 32, 32),
+    new THREE.MeshStandardMaterial({color:0xff8800, emissive:0xff6600, emissiveIntensity:1.5, roughness:0.8})
+  );
+  const sunGlowTex = createVxGlowTex('#ff8800');
+  const sunGlowSpr = new THREE.Sprite(new THREE.SpriteMaterial({map:sunGlowTex, transparent:true, opacity:0.7, blending:THREE.AdditiveBlending, depthWrite:false}));
+  sunGlowSpr.scale.set(220,220,1);
+  sunMesh.add(sunGlowSpr);
+  vxScene.add(sunMesh);
+  vxScene.vxSunMesh = sunMesh;
+
+  // ── Apex direction arrow ──
+  // Shows direction of motion (toward Hercules constellation)
+  const arrowDir = new THREE.Vector3(0.1, 1, 0.1).normalize();
+  const arrowHelper = new THREE.ArrowHelper(arrowDir, new THREE.Vector3(0, VX_DRIFT_PER_YEAR * 0.5, 0), 180, 0x4488ff, 40, 20);
+  vxScene.add(arrowHelper);
+  // Label sprite handled in DOM overlay
+
+  // ── Input events for vortex camera ──
+  VX_DIV.addEventListener('mousedown', e=>{vxIsDown=true; vxLastMouse={x:e.clientX,y:e.clientY};});
+  VX_DIV.addEventListener('mousemove', e=>{
+    if(vxIsDown){
+      vxTheta -= (e.clientX-vxLastMouse.x)*0.005;
+      vxPhi = Math.max(0.05, Math.min(Math.PI-0.05, vxPhi+(e.clientY-vxLastMouse.y)*0.005));
+      vxLastMouse={x:e.clientX,y:e.clientY};
+      updateVxCamera();
+    }
+  });
+  VX_DIV.addEventListener('mouseup', ()=>vxIsDown=false);
+  VX_DIV.addEventListener('wheel', e=>{
+    e.preventDefault();
+    vxRadius = Math.max(100, Math.min(6000, vxRadius+e.deltaY*0.8));
+    updateVxCamera();
+  },{passive:false});
+  let lpd2=0;
+  VX_DIV.addEventListener('touchstart',e=>{
+    if(e.touches.length===1){vxIsDown=true;vxLastMouse={x:e.touches[0].clientX,y:e.touches[0].clientY};}
+    else if(e.touches.length===2){lpd2=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);}
+  },{passive:true});
+  VX_DIV.addEventListener('touchmove',e=>{
+    if(e.touches.length===1&&vxIsDown){
+      vxTheta-=(e.touches[0].clientX-vxLastMouse.x)*0.005;
+      vxPhi=Math.max(0.05,Math.min(Math.PI-0.05,vxPhi+(e.touches[0].clientY-vxLastMouse.y)*0.005));
+      vxLastMouse={x:e.touches[0].clientX,y:e.touches[0].clientY};
+      updateVxCamera();
+    }else if(e.touches.length===2){
+      const d=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);
+      vxRadius=Math.max(100,Math.min(6000,vxRadius*(lpd2/d)));lpd2=d;updateVxCamera();
+    }
+  },{passive:true});
+  VX_DIV.addEventListener('touchend',()=>vxIsDown=false,{passive:true});
+}
+
+function createVxGlowTex(hexColor){
+  const c=document.createElement('canvas'); c.width=c.height=128;
+  const cx2=c.getContext('2d');
+  // Parse hex to rgb
+  const r=parseInt(hexColor.slice(1,3)||'88',16),g=parseInt(hexColor.slice(3,5)||'88',16),b=parseInt(hexColor.slice(5,7)||'88',16);
+  const grd=cx2.createRadialGradient(64,64,0,64,64,64);
+  grd.addColorStop(0,`rgba(${r},${g},${b},0.9)`);
+  grd.addColorStop(0.4,`rgba(${r},${g},${b},0.4)`);
+  grd.addColorStop(1,'rgba(0,0,0,0)');
+  cx2.fillStyle=grd; cx2.fillRect(0,0,128,128);
+  return new THREE.CanvasTexture(c);
+}
+
+function updateVxCamera(){
+  if(!vxCamera) return;
+  // Orbit around a focal point in the "middle" of the trail
+  const focY = VX_DRIFT_PER_YEAR * 0; // focus on "now"
+  const x = vxRadius*Math.sin(vxPhi)*Math.cos(vxTheta);
+  const y = vxRadius*Math.cos(vxPhi) + focY;
+  const z = vxRadius*Math.sin(vxPhi)*Math.sin(vxTheta);
+  vxCamera.position.set(x, y, z);
+  vxCamera.lookAt(0, focY, 0);
+}
+
+function animateVortex(){
+  if(viewMode !== 'vx') return;
+  vxFrameId = requestAnimationFrame(animateVortex);
+  if(!paused) vxTime += 0.016 * speed;
+
+  // ── Update planet positions (head of trail at "now") ──
+  vxPlanetMeshes.forEach(({mesh, data:p})=>{
+    const angSpeed = 1/(p.period||1);
+    const ang = p.angle + vxTime * angSpeed * Math.PI * 0.6;
+    const inclinations = {mercury:0.12, venus:0.06, earth:0.00, mars:0.032, jupiter:0.023, saturn:0.043, uranus:0.013, neptune:0.031};
+    const incl = inclinations[p.id] || 0;
+    mesh.position.set(
+      p.orbitR * Math.cos(ang),
+      Math.sin(ang) * p.orbitR * incl * 0.5, // slight inclination bob
+      p.orbitR * Math.sin(ang)
+    );
+    mesh.rotation.y += 0.01 * speed;
+  });
+
+  // Sun: stays at origin (we're in the Sun's frame for orbital motion)
+  // but the sun TRAILS backwards show where it came from
+  if(vxScene.vxSunMesh) vxScene.vxSunMesh.rotation.y += 0.005 * speed;
+
+  // ── Animate trail positions (slide forward through time) ──
+  vxTrails.forEach(({line, data:p, geo, positions, colors})=>{
+    const numPts = positions.length / 3;
+    const col = new THREE.Color(line.material.color || 0x8899cc);
+
+    for(let i=0; i<numPts; i++){
+      // Trail window: [vxTime - VX_TRAIL_YEARS, vxTime]
+      const t2 = (vxTime - VX_TRAIL_YEARS) + (i/(numPts-1)) * VX_TRAIL_YEARS;
+      const angSpeed = 1/(p.period||1);
+      const ang = p.angle + t2 * angSpeed * Math.PI * 0.6;
+      const inclinations = {mercury:0.12, venus:0.06, earth:0.00, mars:0.032, jupiter:0.023, saturn:0.043, uranus:0.013, neptune:0.031};
+      const incl = inclinations[p.id] || 0;
+      const xv = p.orbitR * Math.cos(ang);
+      const yv = (t2 - vxTime) * VX_DRIFT_PER_YEAR; // trail goes backward (negative Y)
+      const zv = p.orbitR * Math.sin(ang);
+      positions[i*3+0] = xv;
+      positions[i*3+1] = yv + Math.sin(ang)*p.orbitR*incl*0.5;
+      positions[i*3+2] = zv;
+      // Fade: 0 at tail, 1 at head (current position)
+      const fade = Math.pow(i/(numPts-1), 1.5);
+      colors[i*3+0] = (line._r||0.5) * fade;
+      colors[i*3+1] = (line._g||0.5) * fade;
+      colors[i*3+2] = (line._b||0.8) * fade;
+    }
+    geo.attributes.position.needsUpdate = true;
+    geo.attributes.color.needsUpdate = true;
+  });
+
+  // ── Sun trail slides backward ──
+  if(vxScene.vxSunGeo){
+    const sp = vxScene.vxSunGeo.attributes.position.array;
+    const sunPts = sp.length/3;
+    for(let i=0; i<sunPts; i++){
+      const t2 = (vxTime - VX_TRAIL_YEARS) + (i/(sunPts-1)) * VX_TRAIL_YEARS;
+      const dt = t2 - vxTime; // dt ≤ 0
+      sp[i*3+0] = Math.sin(dt*0.08)*30;
+      sp[i*3+1] = dt * VX_DRIFT_PER_YEAR;
+      sp[i*3+2] = Math.cos(dt*0.05)*15;
+    }
+    vxScene.vxSunGeo.attributes.position.needsUpdate = true;
+  }
+
+  // Update sun light position to stay at origin
+  if(vxScene.sunLight) vxScene.sunLight.position.set(0,0,0);
+
+  vxRenderer.render(vxScene, vxCamera);
+}
+
+// Store trail RGB per line after building (for animation)
+// We patch the color after build since THREE.Color resolution happens above
+// Inject per-planet colors after initVortex runs
+function patchVxTrailColors(){
+  const TRAIL_COLORS_RGB = {
+    mercury:[.53,.53,.8], venus:[.87,.67,.27], earth:[.27,.67,1.0], mars:[1,.34,.2],
+    jupiter:[1,.67,.27], saturn:[.93,.87,.53], uranus:[.27,.87,.8], neptune:[.27,.4,1],
+  };
+  vxTrails.forEach(({line, data:p})=>{
+    const c = TRAIL_COLORS_RGB[p.id] || [.53,.6,.8];
+    line._r=c[0]; line._g=c[1]; line._b=c[2];
+  });
+}
+
+// ================================================================
+function renderPlanetIcon(p){
+  const ic=document.getElementById('p-sphere-icon');
+  const ictx=ic.getContext('2d');
+  ictx.clearRect(0,0,40,40);
+  const g=ictx.createRadialGradient(14,14,0,20,20,20);
+  g.addColorStop(0,lighten(p.color));g.addColorStop(.55,p.color);g.addColorStop(1,darken(p.color));
+  ictx.beginPath();ictx.arc(20,20,18,0,Math.PI*2);ictx.fillStyle=g;ictx.fill();
+  if(p.id==='saturn'){
+    ictx.save();ictx.translate(20,20);ictx.scale(1,.35);
+    const rg=ictx.createRadialGradient(0,0,18,0,0,26);
+    rg.addColorStop(0,'rgba(232,213,163,.7)');rg.addColorStop(1,'rgba(232,213,163,0)');
+    ictx.beginPath();ictx.ellipse(0,0,26,26,0,0,Math.PI*2);ictx.fillStyle=rg;ictx.fill();
+    ictx.restore();
+  }
+  ic.style.boxShadow=`0 0 14px ${p.glow}88`;
+}
+
+// ================================================================
+//  PANEL OPEN
+// ================================================================
+function openPanel(p){
+  selectedPlanet=p;
+  renderPlanetIcon(p);
+  document.getElementById('p-name').textContent=p.name;
+  document.getElementById('p-type').textContent=p.type;
+  document.getElementById('p-desc').textContent=p.desc;
+  document.getElementById('p-stats').innerHTML=p.stats.map(s=>`
+    <div class="p-stat">
+      <div class="p-stat-label">${s.l}</div>
+      <div class="p-stat-val">${s.v}<span class="p-stat-unit"> ${s.u}</span></div>
+    </div>`).join('');
+  const per=p.period===0?'Rotação: 25–35 dias (dif. equador→polo)':p.period<1?`Período: ${Math.round(p.period*365.25)} dias terrestres`:`Período: ${p.period.toFixed(2)} anos terrestres`;
+  document.getElementById('p-period-text').textContent=per;
+  const pct=p.period===0?.5:Math.min(1,p.period/165);
+  setTimeout(()=>{document.getElementById('p-orbit-fill').style.width=pct*100+'%';document.getElementById('p-orbit-fill').style.background=p.color;},100);
+  const ms=document.getElementById('p-moons-section'),ml=document.getElementById('p-moons');
+  if(p.moons&&p.moons.length){ms.style.display='';ml.innerHTML=p.moons.map(m=>{
+    const mh=MOON_HABIT[m.name];
+    const hDot=mh?`<div style="font-size:9px;font-family:'Space Mono',monospace;color:${mh.color};margin-left:6px;flex-shrink:0" title="${mh.verdict}">◈${mh.score}%</div>`:'';
+    return `<div class="p-moon-item"><div class="p-moon-dot" style="background:${m.color}"></div><div class="p-moon-name">${m.name}</div><div class="p-moon-note">${m.note}</div>${hDot}</div>`;
+  }).join('');}
+  else ms.style.display='none';
+  document.getElementById('p-facts').innerHTML=p.facts.map((f,i)=>`<div class="p-fact"><div class="p-fact-num">0${i+1}</div><div class="p-fact-text">${f}</div></div>`).join('');
+
+  // ── Atmospheric Composition ──
+  const atmoData = p.isMoon ? MOON_ATMO[p.name] : ATMO_DATA[p.id];
+  const atmoEl = document.getElementById('p-atmo-content');
+  if(atmoData && atmoData.length) {
+    // Normalize to 100% for display
+    const total = atmoData.reduce((s,e)=>s+e.pct,0);
+    atmoEl.innerHTML = atmoData.map(e=>{
+      const pct = (e.pct/total*100);
+      // Log scale for bar (so tiny traces are visible)
+      const barPct = Math.max(2, Math.log10(1+e.pct/total*999)/3*100);
+      return `<div class="atmo-el">
+        <div class="atmo-symbol" style="color:${e.color}">${e.sym}</div>
+        <div class="atmo-name">${e.name}</div>
+        <div class="atmo-bar-wrap"><div class="atmo-bar" style="width:0%;background:${e.color}" data-w="${barPct}"></div></div>
+        <div class="atmo-pct" style="color:${e.color}">${e.pct>=0.01?e.pct.toFixed(e.pct<1?2:1)+'%':'<0.01%'}</div>
+      </div>`;
+    }).join('');
+    setTimeout(()=>{
+      atmoEl.querySelectorAll('.atmo-bar').forEach(b=>{b.style.width=b.dataset.w+'%';});
+    },120);
+  } else if(p.id==='mercury') {
+    atmoEl.innerHTML = '<div class="atmo-none">Exosfera mínima — Na, O, H, He, K em traços</div>';
+  } else {
+    atmoEl.innerHTML = '<div class="atmo-none">Dados atmosféricos não disponíveis</div>';
+  }
+
+  // ── Habitability Index ──
+  const habitData = p.isMoon ? MOON_HABIT[p.name] : HABIT_DATA[p.id];
+  if(habitData) {
+    const scoreEl = document.getElementById('p-habit-score');
+    scoreEl.textContent = habitData.score + '%';
+    scoreEl.style.color = habitData.color;
+    document.getElementById('p-habit-verdict-main').textContent = habitData.verdict;
+    document.getElementById('p-habit-verdict-main').style.color = habitData.color;
+    document.getElementById('p-habit-verdict-sub').textContent = habitData.sub;
+    const fill = document.getElementById('p-habit-gauge-fill');
+    fill.style.width = '0%';
+    fill.style.background = `linear-gradient(90deg,${habitData.color}88,${habitData.color})`;
+    setTimeout(()=>{ fill.style.width = habitData.score+'%'; }, 150);
+    document.getElementById('p-habit-factors').innerHTML = habitData.factors.map(f=>{
+      const dotColor = f.ok===true ? '#00e676' : f.ok===null ? '#ffaa22' : '#ff4444';
+      return `<div class="habit-factor">
+        <div class="hf-dot" style="background:${dotColor};box-shadow:0 0 4px ${dotColor}88"></div>
+        <div class="hf-label">${f.l}</div>
+        <div class="hf-val">${f.v}</div>
+      </div>`;
+    }).join('');
+  } else {
+    document.getElementById('p-habit-score').textContent = '—';
+    document.getElementById('p-habit-verdict-main').textContent = 'Dados não disponíveis';
+    document.getElementById('p-habit-factors').innerHTML = '';
+  }
+
+  // Thermal gauge
+  const ir=IR_DATA[p.id];
+  if(ir){
+    const pct2=(Math.log(ir.tempK/50)/Math.log(5800/50))*100;
+    setTimeout(()=>{document.getElementById('p-thermal-marker').style.left=pct2+'%';},150);
+    document.getElementById('p-thermal-k').textContent=ir.tempK+'K';
+    document.getElementById('p-thermal-k').style.color=irColor(ir.tempK).css;
+    document.getElementById('p-thermal-c').textContent=`(${(ir.tempK-273).toFixed(0)}°C)`;
+    document.getElementById('p-thermal-note').textContent=ir.note;
+  }
+
+  document.getElementById('panel').classList.add('open');
+}
+function closePanel(){document.getElementById('panel').classList.remove('open');selectedPlanet=null;document.getElementById('back-btn').classList.remove('show');}
+
+// ================================================================
+//  HIT TEST + EVENTS
+// ================================================================
+function hitTest(mx,my){
+  for(let i=PLANETS.length-1;i>=0;i--){
+    const p=PLANETS[i],pos=planetPos(p,time),r=p.radius*Math.max(.5,Math.min(2,zoom));
+    if(p.moons){
+      for(let j=p.moons.length-1;j>=0;j--){
+        const m=p.moons[j],mp=moonPos(p,m,pos,time,r);
+        const mr=Math.max(1.2,r*m.radiusFactor),hr=Math.max(mr+6,12);
+        if((mx-mp.x)**2+(my-mp.y)**2<=hr**2)return{...m,_moonOf:p.id,_planet:p,isMoon:true};
+      }
+    }
+    const hr=Math.max(r+10,22);
+    if((mx-pos.x)**2+(my-pos.y)**2<=hr**2)return p;
+  }
+  return null;
+}
+
+canvas.addEventListener('mousemove',e=>{
+  if(viewMode==='3d')return;
+  if(isDragging){targetPanX=panStart.x+(e.clientX-dragStart.x);targetPanY=panStart.y+(e.clientY-dragStart.y);hoveredPlanet=null;hideTip();return;}
+  const hit=hitTest(e.clientX,e.clientY);
+  hoveredPlanet=hit;canvas.style.cursor=hit?'pointer':'grab';
+  hit?showTip(e.clientX,e.clientY,hit):hideTip();
+});
+canvas.addEventListener('mousedown',e=>{if(viewMode==='3d')return;isDragging=true;dragStart={x:e.clientX,y:e.clientY};panStart={x:targetPanX,y:targetPanY};});
+canvas.addEventListener('mouseup',e=>{
+  if(viewMode==='3d')return;
+  const moved=Math.abs(e.clientX-dragStart.x)+Math.abs(e.clientY-dragStart.y);
+  isDragging=false;
+  if(moved<5){const hit=hitTest(e.clientX,e.clientY);if(hit)selectPlanet(hit.isMoon?hit._planet:hit);}
+});
+canvas.addEventListener('wheel',e=>{if(viewMode==='3d')return;e.preventDefault();targetZoom=Math.max(.12,Math.min(5,targetZoom*(e.deltaY>0?.9:1.1)));},{passive:false});
+
+let lastTD=0;
+canvas.addEventListener('touchstart',e=>{if(e.touches.length===1){isDragging=true;dragStart={x:e.touches[0].clientX,y:e.touches[0].clientY};panStart={x:targetPanX,y:targetPanY};}else if(e.touches.length===2){isDragging=false;lastTD=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);}},{passive:true});
+canvas.addEventListener('touchmove',e=>{if(e.touches.length===1&&isDragging){targetPanX=panStart.x+(e.touches[0].clientX-dragStart.x);targetPanY=panStart.y+(e.touches[0].clientY-dragStart.y);}else if(e.touches.length===2){const d=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);targetZoom=Math.max(.12,Math.min(5,targetZoom*(d/lastTD)));lastTD=d;}},{passive:true});
+canvas.addEventListener('touchend',e=>{if(e.changedTouches.length===1){const dx=e.changedTouches[0].clientX-dragStart.x,dy=e.changedTouches[0].clientY-dragStart.y;if(Math.abs(dx)+Math.abs(dy)<8){const hit=hitTest(e.changedTouches[0].clientX,e.changedTouches[0].clientY);if(hit)selectPlanet(hit.isMoon?hit._planet:hit);}}isDragging=false;},{passive:true});
+
+function selectPlanet(p){
+  const pos=planetPos(p,time);
+  targetZoom=p.id==='sun'?1.2:Math.max(1.0,1.8-p.orbitR/800);
+  targetPanX=canvas.width/2-pos.x+panX;targetPanY=canvas.height/2-pos.y+panY;
+  openPanel(p);document.getElementById('back-btn').classList.add('show');
+}
+function resetView(){selectedPlanet=null;targetZoom=defaultZoom();targetPanX=0;targetPanY=0;closePanel();}
+
+function setView(mode){
+  viewMode=mode;
+  ['orbit','top','3d','ir','vx','cmp','tl'].forEach(v=>{
+    const el=document.getElementById('view-'+v);
+    if(el)el.classList.toggle('active',v===mode);
+  });
+  const is3d=mode==='3d', isIR=mode==='ir', isVX=mode==='vx';
+  const isCMP=mode==='cmp', isTL=mode==='tl';
+  const is2D=!is3d&&!isVX&&!isCMP&&!isTL;
+  canvas.style.display=is2D?'block':'none';
+  windCanvas.style.display=is2D?'block':'none';
+  threeDiv.classList.toggle('active',is3d);
+  document.getElementById('vx-canvas').style.display=isVX?'block':'none';
+  document.getElementById('vx-info').style.display=isVX?'block':'none';
+  document.getElementById('cmp-canvas').style.display=isCMP?'block':'none';
+  document.getElementById('tl-canvas').style.display=isTL?'block':'none';
+  document.getElementById('tl-controls').style.display=isTL?'block':'none';
+  document.getElementById('hint-3d').classList.toggle('show',is3d||isVX);
+  document.getElementById('hint-3d').textContent=isVX?'⎇ DRAG GIRAR · SCROLL ZOOM · VÓRTICE ATIVO':'⎇ DRAG GIRAR · SCROLL ZOOM';
+  document.getElementById('ir-overlay').classList.toggle('show',isIR);
+  if(isIR)buildIROverlay();
+  if(is3d){initThree();animateThree();}
+  if(isVX){initVortex();animateVortex();}
+  if(isCMP){initCmpCanvas();animateCmp();}
+  if(isTL){initTlCanvas();animateTl();}
+}
+
+function togglePause(){
+  paused=!paused;
+  const btn=document.getElementById('pause-btn');
+  btn.textContent=paused?'▶ RETOMAR':'⏸ PAUSAR';
+  btn.classList.toggle('paused',paused);
+}
+
+function toggleTheme(){
+  darkMode=!darkMode;
+  document.documentElement.classList.toggle('light',!darkMode);
+  document.getElementById('theme-btn').textContent=darkMode?'🌙':'☀️';
+}
+
+function showTip(x,y,p){
+  const tt=document.getElementById('tooltip');
+  document.getElementById('tt-name').textContent=p.name;
+  document.getElementById('tt-hint').textContent=p.isMoon?`Lua de ${p._planet.name} · ${p.note} · Toque para abrir planeta`:p.id==='sun'?'Clique para explorar a estrela':`${p.au} UA · ${p.period<1?Math.round(p.period*365.25)+'d':p.period.toFixed(2)+'a'} · Clique para explorar`;
+  tt.style.opacity='1';
+  const left=x+14+(x+14+240>window.innerWidth?-268:0);
+  tt.style.left=left+'px';tt.style.top=(y-36)+'px';
+}
+function hideTip(){document.getElementById('tooltip').style.opacity='0';}
+
+// ================================================================
+//  ASTEROID BELT
+// ================================================================
+const ASTEROIDS = (()=>{
+  const arr=[];
+  for(let i=0;i<320;i++){
+    const au=2.2+Math.random()*1.3; // 2.2–3.5 AU
+    const orb=logOrbit(au);
+    arr.push({
+      orbitR:orb,
+      period:Math.pow(au,1.5)*0.8,
+      angle:Math.random()*Math.PI*2,
+      r:Math.random()*1.4+0.3,
+      alpha:Math.random()*.55+.18,
+      color:Math.random()>.45?'#888080':'#706860',
+      eccentricity:Math.random()*.18,
+    });
+  }
+  return arr;
+})();
+
+// Kuiper belt – sparse ring beyond Neptune
+const KUIPER = (()=>{
+  const arr=[];
+  for(let i=0;i<120;i++){
+    const au=39+Math.random()*10;
+    arr.push({
+      orbitR:logOrbit(au),
+      period:Math.pow(au,1.5)*0.7,
+      angle:Math.random()*Math.PI*2,
+      r:Math.random()*.8+0.2,
+      alpha:Math.random()*.3+.08,
+    });
+  }
+  return arr;
+})();
+
+function drawAsteroids(){
+  const sq=squash();
+  // Belt
+  ASTEROIDS.forEach(a=>{
+    const angle=a.angle+time/(a.period||1)*.3;
+    const eccX=a.orbitR*(1+a.eccentricity), eccY=a.orbitR*(1-a.eccentricity*.5);
+    const x=cx()+eccX*zoom*Math.cos(angle)+panX*(zoom-1);
+    const y=cy()+eccY*zoom*Math.sin(angle)*sq+panY*(zoom-1);
+    ctx.beginPath();ctx.arc(x,y,Math.max(.3,a.r*(zoom*.5)),0,Math.PI*2);
+    ctx.fillStyle=a.color+Math.round(a.alpha*255).toString(16).padStart(2,'0');
+    ctx.fill();
+  });
+  // Kuiper
+  if(zoom>0.4) KUIPER.forEach(k=>{
+    const angle=k.angle+time/(k.period||1)*.15;
+    const x=cx()+k.orbitR*zoom*Math.cos(angle);
+    const y=cy()+k.orbitR*zoom*Math.sin(angle)*sq;
+    ctx.beginPath();ctx.arc(x,y,Math.max(.2,k.r*(zoom*.4)),0,Math.PI*2);
+    ctx.fillStyle=`rgba(100,110,130,${k.alpha})`;ctx.fill();
+  });
+}
+
+// ================================================================
+//  SPACE PROBES DATA
+// ================================================================
+const PROBES = [
+  { id:'v1', name:'Voyager 1', launch:1977, color:'#00e5ff',
+    desc:'Sonda mais distante da humanidade. 1ª objeto artificial a sair do sistema solar.',
+    auNow:163.6, speed:17.0, status:'Espaço intersticial',
+    orbitR:()=>logOrbit(163.6)+time*0.012, angle:4.1, period:9999, facts:['Lançada em 5 set 1977','Cruzou a heliopausa em 2012','Carrega o Disco de Ouro de Carl Sagan'] },
+  { id:'v2', name:'Voyager 2', launch:1977, color:'#40c8ff',
+    desc:'Única sonda a sobrevoar todos os quatro planetas exteriores.',
+    auNow:135.7, speed:15.3, status:'Espaço intersticial',
+    orbitR:()=>logOrbit(135.7)+time*0.009, angle:5.9, period:9999, facts:['Sobrevoou Júpiter, Saturno, Urano e Netuno','Cruzou a heliopausa em 2018','Única sonda a visitar Urano e Netuno'] },
+  { id:'nh', name:'New Horizons', launch:2006, color:'#ff8844',
+    desc:'Primeira sonda a sobrevoar Plutão (2015). Agora no cinturão de Kuiper.',
+    auNow:57.2, speed:14.3, status:'Cinturão de Kuiper',
+    orbitR:()=>logOrbit(57.2)+time*0.007, angle:2.2, period:9999, facts:['Sobrevoou Plutão em julho 2015','Visitou Arrokoth (KBO) em jan 2019','A ~57 UA do Sol em 2024'] },
+  { id:'jwst', name:'James Webb', launch:2021, color:'#ffdd44',
+    desc:'Maior telescópio espacial já construído. Ponto de Lagrange L2.',
+    auNow:1.01, speed:0.5, status:'Ponto L2 · Terra',
+    orbitR:()=>logOrbit(1.01), angle:PLANETS.find(p=>p.id==='earth').angle+time/1.0*.3+0.1, period:1.0, facts:['Orbitando o ponto L2 Terra–Sol','Infravermelho: detecta galáxias a 13,6 bi anos-luz','Confirmou exoplanetas com atmosfera'] },
+  { id:'cassini', name:'Cassini (concluída)', launch:1997, color:'#cc8844',
+    desc:'Orbitou Saturno de 2004 a 2017. Descobriu oceano de Encélado.',
+    auNow:9.5, speed:0, status:'Saturno (encerrada 2017)',
+    orbitR:()=>logOrbit(9.537), angle:PLANETS.find(p=>p.id==='saturn').angle+time/29.46*.3, period:29.46, facts:['13 anos em órbita de Saturno','Descobriu plumas de água em Encélado','Encerrada com mergulho intencional em Saturno'] },
+];
+
+// Draw probes as small diamond + label on orbit/top view
+function drawProbes(){
+  if(viewMode==='ir')return;
+  const sq=squash();
+  PROBES.forEach(pr=>{
+    const orb=pr.orbitR()*zoom;
+    const ang=pr.angle+(pr.period<9999?time/(pr.period||1)*.3:0);
+    const x=cx()+orb*Math.cos(ang);
+    const y=cy()+orb*Math.sin(ang)*sq;
+    const r=5;
+    ctx.save();ctx.translate(x,y);ctx.rotate(Math.PI/4);
+    ctx.fillStyle=pr.color+'cc';
+    ctx.fillRect(-r*.5,-r*.5,r,r);
+    ctx.restore();
+    ctx.strokeStyle=pr.color+'80';ctx.lineWidth=.8;
+    ctx.strokeRect(x-r*.5,y-r*.5,r,r);
+    if(zoom>0.5){
+      ctx.fillStyle=pr.color+'cc';
+      ctx.font='bold 8px Space Mono';ctx.textAlign='center';
+      ctx.fillText(pr.name.split(' ')[0],x,y-8);
+    }
+  });
+}
+
+// Build probes panel
+function buildProbesOverlay(){
+  const list=document.getElementById('probes-list');
+  list.innerHTML=PROBES.map(pr=>`
+    <div style="margin-bottom:9px;padding-bottom:9px;border-bottom:1px solid rgba(255,255,255,0.07)">
+      <div style="display:flex;align-items:center;gap:6px;margin-bottom:3px">
+        <div style="width:7px;height:7px;background:${pr.color};transform:rotate(45deg);flex-shrink:0"></div>
+        <div style="font-size:10px;font-family:'Space Mono',monospace;color:${pr.color};letter-spacing:.04em">${pr.name}</div>
+      </div>
+      <div style="font-size:8px;color:#5a7898;font-family:'Space Mono',monospace;margin-bottom:3px">📍 ${pr.status}</div>
+      <div style="font-size:8px;color:#3a5870;font-family:'Space Mono',monospace">${pr.speed>0?`⚡ ${pr.speed} km/s · ${pr.auNow} UA`:'Concluída'}</div>
+    </div>`).join('');
+}
+
+// ================================================================
+//  ASTRONOMICAL PHENOMENA — conjunctions, oppositions, eclipses
+// ================================================================
+const PHENOMENA_DEFS = [
+  { name:'Conjunção Venus–Júpiter', check:(t)=>{ const vp=planetPos(PLANETS.find(p=>p.id==='venus'),t); const jp=planetPos(PLANETS.find(p=>p.id==='jupiter'),t); return Math.hypot(vp.x-jp.x,vp.y-jp.y)<(18*Math.max(.5,Math.min(2,zoom)))*3; }, color:'#ffee88' },
+  { name:'Eclipse Lunar (Lua na sombra da Terra)', check:(t)=>{ const ep=planetPos(PLANETS.find(p=>p.id==='earth'),t); const sun=planetPos(PLANETS[0],t); const moon=PLANETS.find(p=>p.id==='earth').moons[0]; if(!moon)return false; const mp=moonPos(PLANETS.find(p=>p.id==='earth'),moon,ep,t,11*Math.max(.5,Math.min(2,zoom))); const dx=mp.x-sun.x,dy=mp.y-sun.y; const d=Math.hypot(ep.x-sun.x,ep.y-sun.y); return Math.abs(Math.hypot(dx,dy)-d)<12; }, color:'#ff6644' },
+  { name:'Oposição de Marte', check:(t)=>{ const mp=planetPos(PLANETS.find(p=>p.id==='mars'),t); const ep=planetPos(PLANETS.find(p=>p.id==='earth'),t); const sun=planetPos(PLANETS[0],t); const dE=Math.hypot(ep.x-sun.x,ep.y-sun.y); const dM=Math.hypot(mp.x-sun.x,mp.y-sun.y); const dot=(ep.x-sun.x)*(mp.x-sun.x)+(ep.y-sun.y)*(mp.y-sun.y); return dot/(dE*dM)<-0.98; }, color:'#ff4444' },
+  { name:'Grande Conjunção Júpiter–Saturno', check:(t)=>{ const jp=planetPos(PLANETS.find(p=>p.id==='jupiter'),t); const sp=planetPos(PLANETS.find(p=>p.id==='saturn'),t); return Math.hypot(jp.x-sp.x,jp.y-sp.y)<(26*Math.max(.5,Math.min(2,zoom)))*3.5; }, color:'#eecc44' },
+  { name:'Trânsito de Mercúrio', check:(t)=>{ const mp=planetPos(PLANETS.find(p=>p.id==='mercury'),t); const sun=planetPos(PLANETS[0],t); const ep=planetPos(PLANETS.find(p=>p.id==='earth'),t); const d=Math.hypot(mp.x-sun.x,mp.y-sun.y); const de=Math.hypot(ep.x-sun.x,ep.y-sun.y); return d<de*.35&&Math.hypot(mp.x-ep.x,mp.y-ep.y)<35; }, color:'#aaccff' },
+];
+
+let phenomActive=null, phenomTimer=0;
+function checkPhenomena(){
+  if(viewMode==='ir'||viewMode==='3d'||viewMode==='vx')return;
+  const found=PHENOMENA_DEFS.find(ph=>ph.check(time));
+  const ticker=document.getElementById('phenom-ticker');
+  const txt=document.getElementById('phenom-text');
+  if(found){
+    phenomActive=found;phenomTimer=180;
+    txt.textContent='✨ '+found.name;
+    txt.style.color=found.color;
+    ticker.style.borderColor=found.color+'66';
+    ticker.style.display='block';
+  } else if(phenomTimer>0){
+    phenomTimer--;
+    if(phenomTimer===0){ticker.style.display='none';phenomActive=null;}
+  }
+}
+
+// ================================================================
+//  EXOPLANET SYSTEMS
+// ================================================================
+const EXOSYSTEMS = [
+  { name:'TRAPPIST-1', dist:'39 al', type:'Anã Vermelha (M8V)', color:'#ff6633',
+    planets:[
+      {name:'1b',r:1.09,period:1.51,hab:false,note:'Rocha · muito quente'},
+      {name:'1c',r:1.06,period:2.42,hab:false,note:'Rocha · quente'},
+      {name:'1d',r:.77,period:4.05,hab:'?',note:'Zona habitável interna'},
+      {name:'1e',r:.92,period:6.10,hab:true,note:'✅ Zona habitável · candidata à vida'},
+      {name:'1f',r:1.04,period:9.21,hab:true,note:'✅ Zona habitável'},
+      {name:'1g',r:1.13,period:12.35,hab:'?',note:'Borda da zona habitável'},
+      {name:'1h',r:.77,period:18.77,hab:false,note:'Frio · gelo'},
+    ]},
+  { name:'Kepler-442', dist:'1.200 al', type:'Anã Amarela (K5V)', color:'#ffaa44',
+    planets:[
+      {name:'442b',r:1.34,period:112.3,hab:true,note:'✅ Candidata mais habitável conhecida (ESI=0.84)'},
+    ]},
+  { name:'Proxima Centauri', dist:'4,2 al', type:'Anã Vermelha (M5V)', color:'#ff4422',
+    planets:[
+      {name:'Prox b',r:1.07,period:11.2,hab:'?',note:'Zona habitável · flares intensos'},
+      {name:'Prox d',r:.26,period:5.12,hab:false,note:'Muito pequeno e quente'},
+    ]},
+  { name:'Kepler-452', dist:'1.400 al', type:'Sol análogo (G2V)', color:'#ffe066',
+    planets:[
+      {name:'452b',r:1.63,period:384.8,hab:'?',note:'"Primo da Terra" · 60% maior'},
+    ]},
+];
+
+function buildExoOverlay(){
+  const list=document.getElementById('exo-list');
+  list.innerHTML=EXOSYSTEMS.map(sys=>`
+    <div style="margin-bottom:12px">
+      <div style="font-size:10px;font-family:'Space Mono',monospace;color:${sys.color};font-weight:700;margin-bottom:2px">${sys.name}</div>
+      <div style="font-size:8px;color:#5050a0;font-family:'Space Mono',monospace;margin-bottom:5px">${sys.type} · ${sys.dist}</div>
+      ${sys.planets.map(pl=>{
+        const dotC=pl.hab===true?'#00e676':pl.hab==='?'?'#ffaa22':'#ff4444';
+        return `<div style="display:flex;align-items:center;gap:6px;margin-bottom:4px;padding:4px 7px;background:rgba(80,60,160,0.12);border-radius:2px;border-left:2px solid ${dotC}44">
+          <div style="width:5px;height:5px;border-radius:50%;background:${dotC};flex-shrink:0"></div>
+          <div style="flex:1">
+            <div style="font-size:9px;color:#c0b0e0;font-family:'Space Mono',monospace">${pl.name} · r×${pl.r}</div>
+            <div style="font-size:8px;color:#604080;font-family:'Space Mono',monospace">${pl.note}</div>
+          </div>
+        </div>`;
+      }).join('')}
+    </div>`).join('');
+}
+
+// ================================================================
+//  COMPARISON MODE (scale view)
+// ================================================================
+const cmpCanvas=document.getElementById('cmp-canvas');
+const cmpCtx=cmpCanvas.getContext('2d');
+let cmpAnim=null;
+
+function initCmpCanvas(){
+  cmpCanvas.width=window.innerWidth;
+  cmpCanvas.height=window.innerHeight;
+}
+
+function drawComparison(){
+  cmpCtx.clearRect(0,0,cmpCanvas.width,cmpCanvas.height);
+  cmpCtx.fillStyle='#000508';cmpCtx.fillRect(0,0,cmpCanvas.width,cmpCanvas.height);
+
+  const W=cmpCanvas.width,H=cmpCanvas.height;
+  const all=[...PLANETS];
+  // Scale: Jupiter radius = reference. Sun too big, scale it separately.
+  const sunR=38,jupR=26;
+  const REF=Math.min(H*.28,70); // Jupiter visual radius
+  const scale=REF/jupR;
+
+  // Title
+  cmpCtx.fillStyle='rgba(0,200,255,0.7)';
+  cmpCtx.font='bold 11px Space Mono';cmpCtx.textAlign='left';
+  cmpCtx.fillText('COMPARAÇÃO DE TAMANHOS — ESCALA REAL RELATIVA',16,28);
+  cmpCtx.fillStyle='rgba(60,100,140,0.8)';
+  cmpCtx.font='9px Space Mono';
+  cmpCtx.fillText('Júpiter = referência. Sol em escala reduzida (×0.15) para caber.',16,44);
+
+  const t=Date.now()/1000;
+  let x=60;
+  const y=H*.58;
+
+  all.forEach((p,i)=>{
+    const isSun=p.id==='sun';
+    const r=(isSun?sunR*0.85:p.radius)*scale;
+    // Gentle bob
+    const bob=Math.sin(t*0.6+i*.9)*3;
+
+    // Glow
+    const glow=cmpCtx.createRadialGradient(x,y+bob,r*.3,x,y+bob,r*2.2);
+    glow.addColorStop(0,p.glow+'55');glow.addColorStop(1,'rgba(0,0,0,0)');
+    cmpCtx.beginPath();cmpCtx.arc(x,y+bob,r*2.2,0,Math.PI*2);
+    cmpCtx.fillStyle=glow;cmpCtx.fill();
+
+    // Planet sphere
+    const grad=cmpCtx.createRadialGradient(x-r*.3,y+bob-r*.3,0,x,y+bob,r);
+    grad.addColorStop(0,lighten(p.color));grad.addColorStop(.55,p.color);grad.addColorStop(1,darken(p.color));
+    cmpCtx.beginPath();cmpCtx.arc(x,y+bob,r,0,Math.PI*2);cmpCtx.fillStyle=grad;cmpCtx.fill();
+
+    // Saturn rings
+    if(p.id==='saturn'){
+      cmpCtx.save();cmpCtx.translate(x,y+bob);cmpCtx.scale(1,.35);
+      const rg=cmpCtx.createRadialGradient(0,0,r*1.15,0,0,r*2.1);
+      rg.addColorStop(0,'rgba(220,200,140,.65)');rg.addColorStop(.6,'rgba(200,180,120,.3)');rg.addColorStop(1,'rgba(0,0,0,0)');
+      cmpCtx.beginPath();cmpCtx.ellipse(0,0,r*2.1,r*2.1,0,0,Math.PI*2);cmpCtx.fillStyle=rg;cmpCtx.fill();
+      cmpCtx.restore();
+    }
+    if(p.id==='earth'){
+      // tiny moon above
+      cmpCtx.beginPath();cmpCtx.arc(x+r*1.5,y+bob-r*.8,r*.27,0,Math.PI*2);
+      cmpCtx.fillStyle='#c8c8c8aa';cmpCtx.fill();
+    }
+
+    // Diameter label below
+    cmpCtx.fillStyle=p.color+'cc';
+    cmpCtx.font=`bold ${Math.max(8,Math.min(12,r*.5))}px Space Grotesk`;cmpCtx.textAlign='center';
+    cmpCtx.fillText(p.name,x,y+r+bob+16);
+    cmpCtx.fillStyle='rgba(80,120,160,0.8)';
+    cmpCtx.font='8px Space Mono';
+    const km=p.id==='sun'?'1.392.700':p.stats[0]?.v||'';
+    cmpCtx.fillText(km+' km',x,y+r+bob+27);
+
+    // Habitability dot
+    const hd=HABIT_DATA[p.id];
+    if(hd&&hd.score>0){
+      const dc=hd.score>=60?'#00e676':hd.score>=20?'#ffaa22':'#ff4444';
+      cmpCtx.beginPath();cmpCtx.arc(x+r*.6,y+bob-r*.7,4,0,Math.PI*2);
+      cmpCtx.fillStyle=dc;cmpCtx.fill();
+    }
+
+    x+=r*2+Math.max(28,r*.8);
+  });
+
+  // Scale bar
+  const barW=scale*22; // 1 Earth radius = ~6371 km, Jupiter=71492
+  cmpCtx.strokeStyle='rgba(0,200,255,0.35)';cmpCtx.lineWidth=1;
+  cmpCtx.beginPath();cmpCtx.moveTo(16,H-24);cmpCtx.lineTo(16+barW,H-24);cmpCtx.stroke();
+  cmpCtx.fillStyle='rgba(0,200,255,0.5)';cmpCtx.font='8px Space Mono';cmpCtx.textAlign='left';
+  cmpCtx.fillText('~1 raio de Júpiter',16,H-14);
+}
+
+function animateCmp(){
+  if(viewMode!=='cmp')return;
+  cmpAnim=requestAnimationFrame(animateCmp);
+  drawComparison();
+}
+
+// ================================================================
+//  GEOLOGICAL TIMELINE MODE
+// ================================================================
+const TL_ERAS = [
+  { t:0,   label:'FORMAÇÃO DO SISTEMA SOLAR', color:'#ff6622', desc:'Nébula solar colapsa. Protossol e planetesimais formam-se. Bombardeamento intenso inicial.', earthState:'protoTerra fundida', marsState:'Marte quente e úmido', life:'Sem vida' },
+  { t:10,  label:'HADEANO (4,6–4,0 Ga)', color:'#ff8833', desc:'Crosta terrestre primitiva, oceanos de magma, bombardeamento tardio pesado.', earthState:'Crosta primitiva', marsState:'Oceanos de Marte', life:'Sem vida confirmada' },
+  { t:22,  label:'ARQUEANO INICIAL (4,0–3,2 Ga)', color:'#dd6644', desc:'Primeiros oceanos terrestres. Primeiros micróbios. Marte perde sua atmosfera.', earthState:'Primeiros oceanos', marsState:'Marte perdendo atmosfera', life:'🦠 Primeiras bactérias' },
+  { t:38,  label:'ARQUEANO TARDIO (3,2–2,5 Ga)', color:'#cc7744', desc:'Estromatólitos dominam. Fotossíntese evolui. Continentes primitivos emergem.', earthState:'Continentes primitivos', marsState:'Marte frio e seco', life:'🦠 Estromatólitos' },
+  { t:50,  label:'PROTEROZÓICO (2,5–0,54 Ga)', color:'#aa9933', desc:'Grande Oxigenação. Células eucarióticas. "Terra Bola de Neve".', earthState:'Glaciações globais', marsState:'Marte congelado', life:'🌿 Algas e organismos simples' },
+  { t:65,  label:'PALEOZÓICO (541–252 Ma)', color:'#88aa44', desc:'Explosão Cambriana. Peixes, anfíbios, répteis, florestas de carvão. Grande extinção Permiana.', earthState:'Pangeia formando', marsState:'Marte morto (geológico)', life:'🐟🌿 Explosão da vida' },
+  { t:78,  label:'MESOZÓICO (252–66 Ma)', color:'#66bb44', desc:'Dinossauros dominam. Primeiros mamíferos e aves. Asteroide extingue 75% das espécies.', earthState:'Continentes atuais emergindo', marsState:'Marte gelado', life:'🦕 Era dos Dinossauros' },
+  { t:90,  label:'CENOZÓICO (66–0 Ma)', color:'#44cc66', desc:'Mamíferos diversificam. Primatas, hominídeos. Homo sapiens há ~300.000 anos.', earthState:'Configuração atual', marsState:'Marte atual', life:'🐘 Mamíferos → Humanos' },
+  { t:99,  label:'ERA ESPACIAL (1957–Hoje)', color:'#00e676', desc:'Sputnik. Apolo 11. Voyager 1 no espaço intersticial. James Webb. Marte explorado por robôs.', earthState:'7 Bilhões de humanos', marsState:'Rovers exploram Marte', life:'🚀 Humanos no espaço' },
+  { t:100, label:'PRESENTE', color:'#00c8ff', desc:'Sistema solar estável. Terra habitada. Busca ativa por vida além da Terra.', earthState:'Presente', marsState:'Presente', life:'🌍 Presente' },
+];
+
+const tlCanvas=document.getElementById('tl-canvas');
+const tlCtx=tlCanvas.getContext('2d');
+let tlAnim=null, tlT=100;
+
+function initTlCanvas(){
+  tlCanvas.width=window.innerWidth;
+  tlCanvas.height=window.innerHeight;
+  document.getElementById('tl-slider').addEventListener('input',e=>{
+    tlT=parseFloat(e.target.value);
+    updateTlLabel();
+  });
+  updateTlLabel();
+}
+
+function updateTlLabel(){
+  const era=TL_ERAS.reduce((best,e)=>Math.abs(e.t-tlT)<Math.abs(best.t-tlT)?e:best,TL_ERAS[0]);
+  const gaAgo=(4.6*(1-tlT/100)).toFixed(2);
+  document.getElementById('tl-era-label').textContent=era.label;
+  document.getElementById('tl-era-label').style.color=era.color;
+  document.getElementById('tl-era-desc').textContent=`${gaAgo} Ga atrás — ${era.desc.substring(0,80)}... | Vida: ${era.life}`;
+}
+
+function drawTimeline(){
+  tlCtx.clearRect(0,0,tlCanvas.width,tlCanvas.height);
+  tlCtx.fillStyle='#000305';tlCtx.fillRect(0,0,tlCanvas.width,tlCanvas.height);
+  const W=tlCanvas.width,H=tlCanvas.height;
+  const era=TL_ERAS.reduce((best,e)=>Math.abs(e.t-tlT)<Math.abs(best.t-tlT)?e:best,TL_ERAS[0]);
+
+  // Background era color wash
+  const wash=tlCtx.createRadialGradient(W/2,H/2,0,W/2,H/2,W*.6);
+  wash.addColorStop(0,era.color+'14');wash.addColorStop(1,'rgba(0,0,0,0)');
+  tlCtx.fillStyle=wash;tlCtx.fillRect(0,0,W,H);
+
+  // Timeline bar at top
+  const barX=40,barY=70,barW=W-80,barH=8;
+  tlCtx.fillStyle='rgba(255,255,255,0.06)';tlCtx.fillRect(barX,barY,barW,barH);
+  TL_ERAS.forEach(e=>{
+    const ex=barX+e.t/100*barW;
+    tlCtx.fillStyle=e.color+'99';
+    tlCtx.fillRect(ex-1,barY-2,2,barH+4);
+  });
+  // Progress fill
+  const progW=tlT/100*barW;
+  const prog=tlCtx.createLinearGradient(barX,0,barX+progW,0);
+  prog.addColorStop(0,'#ff6622aa');prog.addColorStop(1,era.color+'cc');
+  tlCtx.fillStyle=prog;tlCtx.fillRect(barX,barY,progW,barH);
+  // Cursor
+  tlCtx.fillStyle='#fff';tlCtx.fillRect(barX+progW-1.5,barY-4,3,barH+8);
+
+  // Era labels on bar
+  TL_ERAS.filter((_,i)=>i%2===0).forEach(e=>{
+    const ex=barX+e.t/100*barW;
+    tlCtx.fillStyle=e.color+'99';tlCtx.font='7px Space Mono';tlCtx.textAlign='center';
+    tlCtx.fillText(e.t===0?'4,6 Ga':e.t===100?'Hoje':'',ex,barY-7);
+  });
+
+  // Title
+  tlCtx.fillStyle=era.color;tlCtx.font='bold 18px Space Grotesk';tlCtx.textAlign='center';
+  tlCtx.fillText(era.label,W/2,barY+40);
+  tlCtx.fillStyle='rgba(160,180,220,0.7)';tlCtx.font='11px Space Grotesk';
+  tlCtx.fillText(era.desc,W/2,barY+62);
+
+  // Draw planets in their timeline state (simplified)
+  const planetStates={
+    earth: {color: tlT<10?'#ff4400':tlT<30?'#886644':tlT<50?'#448844':tlT<70?'#225588':'#3db8f0'},
+    mars:  {color: tlT<30?'#c08040':tlT<50?'#a06040':'#e04040'},
+    venus: {color: '#e0b060'},
+    sun:   {color: tlT<5?'#ffaaaa':'#ff8c00'},
+  };
+
+  const sq=0.38,cxv=W/2,cyv=H*.55;
+  PLANETS.forEach((p,i)=>{
+    const orb=p.orbitR*0.8;
+    const ang=p.angle+tlT*0.08*(i+1);
+    const px=cxv+orb*Math.cos(ang);
+    const py=cyv+orb*Math.sin(ang)*sq;
+    const r=Math.max(2,p.radius*0.7);
+    const stCol=(planetStates[p.id]||{}).color||p.color;
+    // Orbit
+    if(p.orbitR>0){
+      tlCtx.save();tlCtx.translate(cxv,cyv);tlCtx.scale(1,sq);
+      tlCtx.beginPath();tlCtx.ellipse(0,0,orb,orb,0,0,Math.PI*2);
+      tlCtx.strokeStyle=stCol+'20';tlCtx.lineWidth=1;tlCtx.stroke();
+      tlCtx.restore();
+    }
+    const g2=tlCtx.createRadialGradient(px-r*.3,py-r*.3,0,px,py,r);
+    g2.addColorStop(0,lighten(stCol));g2.addColorStop(1,darken(stCol));
+    tlCtx.beginPath();tlCtx.arc(px,py,r,0,Math.PI*2);tlCtx.fillStyle=g2;tlCtx.fill();
+    tlCtx.fillStyle=stCol+'cc';tlCtx.font='8px Space Grotesk';tlCtx.textAlign='center';
+    tlCtx.fillText(p.name,px,py+r+10);
+  });
+
+  // Info cards
+  const cards=[
+    {label:'Terra',val:era.earthState,color:'#3db8f0'},
+    {label:'Marte',val:era.marsState,color:'#e04040'},
+    {label:'Vida',val:era.life,color:'#00e676'},
+  ];
+  cards.forEach((c,i)=>{
+    const cx3=W*.12+i*(W*.3),cy3=H*.88;
+    tlCtx.fillStyle='rgba(0,0,0,.5)';
+    tlCtx.fillRect(cx3-70,cy3-18,140,36);
+    tlCtx.strokeStyle=c.color+'44';tlCtx.lineWidth=1;
+    tlCtx.strokeRect(cx3-70,cy3-18,140,36);
+    tlCtx.fillStyle=c.color;tlCtx.font='8px Space Mono';tlCtx.textAlign='center';
+    tlCtx.fillText(c.label,cx3,cy3-5);
+    tlCtx.fillStyle='rgba(200,220,255,0.7)';tlCtx.font='bold 9px Space Grotesk';
+    tlCtx.fillText(c.val,cx3,cy3+10);
+  });
+}
+
+function animateTl(){
+  if(viewMode!=='tl')return;
+  tlAnim=requestAnimationFrame(animateTl);
+  drawTimeline();
+}
+
+// ================================================================
+//  INIT OVERLAYS ON STARTUP
+// ================================================================
+buildProbesOverlay();
+buildExoOverlay();
+
+// Toggle probes/exo overlays
+let probesVisible=false, exoVisible=false;
+function toggleProbes(){
+  probesVisible=!probesVisible;
+  document.getElementById('probes-overlay').style.display=probesVisible?'block':'none';
+}
+function toggleExo(){
+  exoVisible=!exoVisible;
+  document.getElementById('exo-overlay').style.display=exoVisible?'block':'none';
+}
+
+// ================================================================
+//  MAIN LOOP
+// ================================================================
+function lerp(a,b,t){return a+(b-a)*t}
+function loop(){
+  if(!paused)time+=.016*speed;
+  zoom=lerp(zoom,targetZoom,.08);
+  panX=lerp(panX,targetPanX,.08);
+  panY=lerp(panY,targetPanY,.08);
+  if(viewMode!=='3d')draw();
+  requestAnimationFrame(loop);
+}
+
+// Speed slider
+document.getElementById('speed-slider').addEventListener('input',e=>{
+  speed=parseFloat(e.target.value);
+  document.getElementById('speed-val').textContent=speed.toFixed(1)+'×';
+});
+
+// Swipe-down close panel on mobile
+;(()=>{
+  const panel=document.getElementById('panel');
+  let sy=0,sw=false;
+  panel.addEventListener('touchstart',e=>{if(document.getElementById('panel-scroll').scrollTop===0){sy=e.touches[0].clientY;sw=true;}},{passive:true});
+  panel.addEventListener('touchmove',e=>{if(!sw)return;const dy=e.touches[0].clientY-sy;if(dy>0)panel.style.transform=`translateY(${dy}px)`;},{passive:true});
+  panel.addEventListener('touchend',e=>{if(!sw)return;const dy=e.changedTouches[0].clientY-sy;panel.style.transform='';if(dy>80)closePanel();sw=false;},{passive:true});
+})();
+
+loop();
+</script>
+</body>
+</html>
