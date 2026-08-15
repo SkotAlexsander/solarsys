@@ -8,6 +8,8 @@ temperatura em falsa cor.
 
 Um arquivo HTML. Sem build, sem `npm install`, sem framework. Baixe e abra.
 
+![O sistema solar em escala orbital logarítmica: os oito planetas, suas órbitas e o painel de missão](docs/imagens/01-sistema-solar.png)
+
 ---
 
 ## O problema central não é o render — é a escala
@@ -49,14 +51,37 @@ A composição atmosférica de cada corpo usa o mesmo raciocínio: as barras sã
 escaladas em `log10`, senão os gases-traço — que são frequentemente a parte
 interessante — desapareceriam ao lado do componente dominante.
 
+![Modo infravermelho: cada corpo em falsa cor pela temperatura, com a escala de 50 K a 5800 K e a leitura de cada planeta](docs/imagens/02-infravermelho.png)
+
+A imagem acima é a mesma cena da primeira. Vênus, que a olho nu é o segundo
+ponto mais discreto da tela, vira o corpo mais quente depois do Sol — 737 K,
+mais quente que Mercúrio, que está mais perto. É a leitura que a cor revela e a
+posição esconde.
+
+## Modo vórtice: as órbitas não são círculos
+
+O Sol não está parado. Ele se move a **~220 km/s** em direção à constelação de
+Hércules, e a Via Láctea inteira gira a 230 km/s. Visto de fora do referencial
+heliocêntrico, nenhum planeta descreve uma elipse fechada: cada um traça uma
+**espiral helicoidal**, e o sistema inteiro é um saca-rolhas atravessando a
+galáxia.
+
+![Modo vórtice: os planetas traçando espirais helicoidais atrás do Sol em movimento](docs/imagens/04-vortice.png)
+
+É o modo que menos "explica" alguma coisa e o que mais muda a intuição de quem
+olha. As trilhas mostram os últimos dois anos orbitais.
+
 ## O que dá pra fazer
 
 | Controle | O quê |
 |---|---|
-| Linha do tempo | avança e retrocede a simulação |
-| Velocidade | de parado a séculos por segundo |
+| **Órbita · Topo · 3D** | três pontos de vista da mesma cena |
+| **IV** | falsa cor por temperatura, de 50 K a 5800 K |
+| **Vórtice** | o movimento heliocêntrico real: espirais, não elipses |
+| **Escala** | alterna entre a escala logarítmica e a real |
+| **Tempo** | avança e retrocede a simulação |
+| **VEL** | de parado a séculos por segundo |
 | Clique num corpo | painel com dados, composição e leitura térmica |
-| Infravermelho | troca o render para falsa cor por temperatura |
 | Tema | claro e escuro |
 
 ## Stack
