@@ -1,14 +1,53 @@
 # SolarSys — Explorador do Sistema Solar
 
-Simulação 3D do sistema solar em tempo real, com física orbital, catálogo de
-**100 corpos** (planetas, luas, sondas) e um modo infravermelho que mapeia
-temperatura em falsa cor.
+Simulação 3D do sistema solar no navegador, com escala orbital logarítmica, catálogo de corpos celestes e um modo infravermelho em falsa cor.
 
-**[▶ ver rodando](https://skotalexsander.github.io/solarsys/)**
+**Estado:** parado (desde ago/2026) · última mudança no código: 03/08/2026 (o README ganhou imagens em 15/08/2026)
 
-Um arquivo HTML. Sem build, sem `npm install`, sem framework. Baixe e abra.
+**[▶ ver rodando](https://skotalexsander.github.io/solarsys/)** · um arquivo HTML, sem build e sem `npm install`.
 
-![O sistema solar em escala orbital logarítmica: os oito planetas, suas órbitas e o painel de missão](docs/imagens/01-sistema-solar.png)
+## Prints
+
+![O sistema solar em órbita, na tela de computador de 1440×900](docs/prints/desktop.webp)
+
+![A mesma cena num monitor ultrawide de 2040×790](docs/prints/ultrawide.webp)
+
+<sub>Tirados em 27/11/2026 do `index.html` servido localmente, no Chromium. As imagens dos modos infravermelho e vórtice estão mais abaixo, em `docs/imagens/`.</sub>
+
+## O que tem pronto
+
+- Cena 3D com Three.js: Sol, oito planetas, órbitas e um minimapa no canto.
+- Três vistas (Órbita, Topo, 3D), escala logarítmica ou real, controle de tempo e de velocidade.
+- Modo infravermelho (falsa cor de 50 K a 5800 K) e modo vórtice (as órbitas como espirais atrás do Sol em movimento).
+- Painel de dados ao clicar num corpo, com composição atmosférica em escala log.
+- Tema claro e escuro.
+- Publicado no GitHub Pages (respondeu 200 em 27/11/2026).
+
+## Onde parou e próximo passo
+
+O último commit de código (03/08/2026) entregou a simulação; o de 15/08 só pôs imagens no README. Não há issue aberta nem arquivo de pendências: o que falta está na seção "O que falta, e está sabido", mais abaixo, escrita pelo próprio projeto.
+
+Próximo passo concreto: refazer a camada de controle para teclado e leitor de tela. Na prática, trocar as `div` dos botões por `<button>` com nome acessível, ligar atalhos de teclado (selecionar corpo, abrir painel, alternar IV) e transformar o painel de informação num bottom-sheet de verdade no celular, no lugar do ajuste por `matchMedia`.
+
+## Como rodar
+
+Abrir o `index.html` no navegador. Precisa de internet na primeira carga, porque o Three.js (r128) vem do cdnjs e as fontes do Google Fonts.
+
+Para servir localmente (útil para o Playwright):
+
+```bash
+python -m http.server 8000   # http://localhost:8000
+```
+
+## Stack e estrutura
+
+`Three.js` r128 (CDN) · JavaScript · HTML/CSS. Arquivo único de ~2.500 linhas, de propósito: é para ser lido de cima a baixo.
+
+```
+index.html      a simulação inteira
+docs/imagens/   imagens dos modos (usadas mais abaixo)
+docs/prints/    os prints deste README
+```
 
 ---
 
@@ -84,7 +123,7 @@ olha. As trilhas mostram os últimos dois anos orbitais.
 | Clique num corpo | painel com dados, composição e leitura térmica |
 | Tema | claro e escuro |
 
-## Stack
+## Por que um arquivo só
 
 `Three.js` (r128, via CDN) · `JavaScript` · `HTML/CSS`
 
@@ -117,5 +156,4 @@ falsa cor te servirem, leve.
 
 ---
 
-<sub>Alex Martins · [pixelmartins.com](https://pixelmartins.com/portifolio/) ·
-[alexsandermmj@gmail.com](mailto:alexsandermmj@gmail.com)</sub>
+<sub>Alex Martins · [pixelmartins.com](https://pixelmartins.com/portifolio/)</sub>
